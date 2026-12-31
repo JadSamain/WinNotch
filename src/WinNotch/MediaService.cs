@@ -19,11 +19,27 @@ public record MediaState(string Title, string Artist, bool IsPlaying,
 
     /// <summary>Zero when unknown.</summary>
     public TimeSpan Duration { get; init; }
+    public bool CanSeek { get; init; }
+
+    /// <summary>Position for a point on the progress bar, 0 being its start and 1 its end.</summary>
+    public TimeSpan At(double ratio) => double.IsNaN(ratio) ? TimeSpan.Zero : Duration * Math.Clamp(ratio, 0, 1);
 
     public static string TitleOr(string? title) => string.IsNullOrWhiteSpace(title) ? "Lecture en cours" : title;
 
     /// <summary>Apple Music sends "artist — album" as the artist.</summary>
     public static string ArtistOf(string? artist) => (artist ?? "").Split(" — ")[0];
+
+    /// <summary>
+    /// Apple Music cuts its position to whole seconds, up to a second late. The real one is between this second and the
+    /// next: bringing our own estimate back into that range, report after report, makes it exact.
+    /// </summary>
+    public static TimeSpan Refine(TimeSpan expected, TimeSpan reported)
+    {
+        var second = TimeSpan.FromSeconds(1);
+        if (reported.Ticks % TimeSpan.TicksPerSecond != 0) return reported;
+        if (expected < reported - second || expected > reported + 2 * second) return reported + second / 2;
+        return expected < reported ? reported : expected > reported + second ? reported + second : expected;
+    }
 
     /// <summary>Players report their position only now and then: work out where it is at this moment.</summary>
     public TimeSpan PositionAt(DateTimeOffset now)
@@ -38,10 +54,13 @@ public class MediaService
 {
     readonly Dispatcher _ui = Dispatcher.CurrentDispatcher;
     SessionManager? _manager;
+    static readonly TimeSpan SeekDelay = TimeSpan.FromSeconds(1.5);
+
     readonly PlayerPicker _picker = new();
     IReadOnlyList<Session> _sessions = Array.Empty<Session>();
     Session? _session;
     MediaState _state = MediaState.Empty;
+    DateTime _holdPosition;
     int _refresh;
 
     public event Action<MediaState>? Changed;
@@ -57,6 +76,19 @@ public class MediaService
     public Task PreviousAsync() => Try(async s => await s.TrySkipPreviousAsync());
     public Task ToggleAsync() => Try(async s => await s.TryTogglePlayPauseAsync());
     public Task NextAsync() => Try(async s => await s.TrySkipNextAsync());
+
+    public Task SeekAsync(TimeSpan position) => Try(async s =>
+    {
+        var moved = AppleMusic.Is(s.SourceAppUserModelId) ? await Task.Run(() => AppleMusic.Seek(position))
+            : await s.TryChangePlaybackPositionAsync((s.GetTimelineProperties().StartTime + position).Ticks);
+        if (!moved) return;
+        // Players still report the old position for a moment: show the new one meanwhile, so the bar does not jump back.
+        _state = _state with { Position = position, ReadAt = DateTimeOffset.UtcNow };
+        _holdPosition = DateTime.UtcNow + SeekDelay;
+        Changed?.Invoke(_state);
+        await Task.Delay(SeekDelay);
+        if (_state.IsPlaying) Refresh(); // when paused, Apple Music reports the old position until it resumes
+    });
 
     async Task Try(Func<Session, Task> action)
     {
@@ -110,15 +142,18 @@ public class MediaService
         Changed?.Invoke(_state);
     });
 
-    static MediaState WithTimeline(MediaState state, Session session)
+    MediaState WithTimeline(MediaState state, Session session)
     {
         var timeline = session.GetTimelineProperties();
+        if (DateTime.UtcNow < _holdPosition)
+            return state with { Position = _state.Position, ReadAt = _state.ReadAt, Duration = timeline.EndTime - timeline.StartTime };
+        // Some players leave the date empty (year 1601).
+        var readAt = timeline.LastUpdatedTime.Year < 2000 ? DateTimeOffset.UtcNow : timeline.LastUpdatedTime;
         return state with
         {
-            Position = timeline.Position - timeline.StartTime,
+            Position = MediaState.Refine(_state.PositionAt(readAt), timeline.Position - timeline.StartTime),
             Duration = timeline.EndTime - timeline.StartTime,
-            // Some players leave the date empty (year 1601).
-            ReadAt = timeline.LastUpdatedTime.Year < 2000 ? DateTimeOffset.UtcNow : timeline.LastUpdatedTime,
+            ReadAt = readAt,
         };
     }
 
@@ -137,7 +172,7 @@ public class MediaService
                     info.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing,
                     can.IsPreviousEnabled,
                     can.IsPlayPauseToggleEnabled || can.IsPlayEnabled || can.IsPauseEnabled,
-                    can.IsNextEnabled, await LoadCoverAsync(media.Thumbnail)) { Rate = info.PlaybackRate ?? 1 };
+                    can.IsNextEnabled, await LoadCoverAsync(media.Thumbnail)) { Rate = info.PlaybackRate ?? 1, CanSeek = can.IsPlaybackPositionEnabled || AppleMusic.Is(session.SourceAppUserModelId) };
                 state = WithTimeline(state, session);
             }
         }

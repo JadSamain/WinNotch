@@ -46,7 +46,7 @@ public partial class NotchWindow : Window
     Mode _mode = Mode.Rest;
     DiscordNotification? _toast, _waitingToast;
 
-    readonly DispatcherTimer _frame = new() { Interval = TimeSpan.FromMilliseconds(200) }; // clocks, lyrics and equalizer
+    readonly DispatcherTimer _frame = new() { Interval = TimeSpan.FromMilliseconds(100) }; // clocks and lyrics
     readonly Dictionary<string, Brush> _avatars = new();
     readonly HttpClient _http;
     readonly string _lyricsFlag; // this file exists when lyrics are on
@@ -55,9 +55,14 @@ public partial class NotchWindow : Window
     (string, string, bool) _lyricsSong; // title, artist, duration known
     int _lyricsTurn;
     bool _wasInCall;
+    TimeSpan? _seeking; // where the bar is being dragged
     Size _size;
+    bool _dancing;
+    static readonly TimeSpan LyricsLead = TimeSpan.FromSeconds(0.35); // the time to slide in, and to start reading
     Brush? _songGlow;
     static readonly Brush CallGlow = Glow(Color.FromRgb(0x4E, 0x52, 0xB8));
+
+    static readonly IEasingFunction Smooth = new QuinticEase(), Spring = new BackEase { Amplitude = 0.25 }; // both ease out
 
     enum Mode { Rest, Open, Toast }
 
@@ -122,6 +127,7 @@ public partial class NotchWindow : Window
         SongTitle.ToolTip = song.Title;
         SongArtist.Text = song.Artist;
         SongArtist.Visibility = Show(song.Artist != "");
+        RestTitle.Text = song.Artist == "" ? song.Title : $"{song.Title} - {song.Artist}";
         if (newCover)
         {
             Cover.Background = RestCover.Background =
@@ -133,7 +139,9 @@ public partial class NotchWindow : Window
         PreviousButton.IsEnabled = song.CanPrevious;
         PlayButton.IsEnabled = song.CanToggle;
         NextButton.IsEnabled = song.CanNext;
-        SetButton(PlayButton, song.IsPlaying ? "\uF8AE" : "\uF5B0", song.IsPlaying ? "Pause" : "Lecture");
+        foreach (var button in new[] { PlayButton, CoverPlay, TabPlay })
+            SetButton(button, song.IsPlaying ? "\uF8AE" : "\uF5B0", song.IsPlaying ? "Pause" : "Lecture");
+        CoverPlay.Visibility = TabPlay.Visibility = Show(song.CanToggle);
         LoadLyrics();
         ShowTime();
         if (_mode == Mode.Rest) ShowRest(); else FitTab();
@@ -157,28 +165,82 @@ public partial class NotchWindow : Window
             RestClock.Text = Clock(DateTimeOffset.UtcNow - since);
         }
 
-        var position = _song.PositionAt(DateTimeOffset.UtcNow);
+        var position = _seeking ?? _song.PositionAt(DateTimeOffset.UtcNow);
         Progress.Visibility = Show(_song.Duration > TimeSpan.Zero);
         Elapsed.Text = Clock(position);
         Total.Text = Clock(_song.Duration);
         Played.Width = _song.Duration > TimeSpan.Zero ? Track.ActualWidth * (position / _song.Duration) : 0;
+        Knob.RenderTransform = new TranslateTransform(Played.Width - Knob.Width / 2, 0);
+        Knob.Visibility = _song.CanSeek && Track.IsMouseOver || _seeking != null ? Visibility.Visible : Visibility.Hidden;
+        Track.Cursor = _song.CanSeek ? Cursors.Hand : null;
 
-        var (now, next) = Lyrics.At(_lyrics, position);
-        LyricNow.Text = _lyrics.Count == 0 ? _lyricsHint : now == "" ? "♪" : now;
+        var (now, next) = Lyrics.At(_lyrics, position + LyricsLead);
+        if (_lyrics.Count == 0) (now, next) = (_lyricsHint, "");
+        else if (now == "") now = "♪";
+        if (now == LyricNow.Text && next == LyricNext.Text) return;
+        LyricNow.Text = now;
         LyricNext.Text = next;
-        RestTitle.Text = now == "" ? _song.Title : now;
+        SlideUp(LyricNow, 24, 0.5); // from where it was waiting as the next line
+        SlideUp(LyricNext, 14, 0);
+    }
 
-        // shortcut: the bars move by themselves, reading the real sound level would need an audio capture.
+    static void SlideUp(UIElement line, double from, double opacity)
+    {
+        var duration = TimeSpan.FromMilliseconds(320);
+        var move = new TranslateTransform();
+        line.RenderTransform = move;
+        move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(from, 0, duration) { EasingFunction = Smooth });
+        line.BeginAnimation(OpacityProperty, new DoubleAnimation(opacity, 1, duration));
+    }
+
+    // shortcut: the bars move by themselves, reading the real sound level would need an audio capture.
+    void Dance(bool on)
+    {
+        if (on == _dancing) return;
+        _dancing = on;
         for (var i = 0; i < Equalizer.Children.Count; i++)
-            ((Border)Equalizer.Children[i]).Height = 4 + 5 * (1 + Math.Sin(DateTime.Now.TimeOfDay.TotalSeconds * (5 + i * 1.7) + i * 2));
-        if (_mode == Mode.Rest) FitRest();
+        {
+            var bar = new DoubleAnimation(4, 14, TimeSpan.FromMilliseconds(330 + i * 137 % 260))
+            {
+                AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
+            };
+            Timeline.SetDesiredFrameRate(bar, 30); // plenty for bars this small, and it runs all day
+            ((Border)Equalizer.Children[i]).BeginAnimation(HeightProperty, on ? bar : null);
+        }
     }
 
     void FitRest()
     {
         if (!Active) { Resize(IdleSize); return; }
         RestView.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
-        Resize(new(Math.Ceiling(RestView.DesiredSize.Width), 30));
+        Resize(new(Math.Ceiling(RestView.DesiredSize.Width / 2) * 2, 30)); // even, to stay sharp once centered
+    }
+
+    void OnSeekStart(object sender, MouseButtonEventArgs e)
+    {
+        if (!_song.CanSeek || !Track.CaptureMouse()) return;
+        OnSeekMove(sender, e);
+    }
+
+    void OnSeekMove(object sender, MouseEventArgs e)
+    {
+        if (Track.IsMouseCaptured) _seeking = _song.At(e.GetPosition(Track).X / Track.ActualWidth);
+        ShowTime();
+    }
+
+    // Only moves the song on release: doing it all along the drag would stutter.
+    async void OnSeekEnd(object sender, MouseButtonEventArgs e)
+    {
+        if (_seeking is not { } position) return;
+        _song = _song with { Position = position, ReadAt = DateTimeOffset.UtcNow }; // stay there until the player follows
+        Track.ReleaseMouseCapture();
+        await _media.SeekAsync(position);
+    }
+
+    void OnSeekLost(object sender, MouseEventArgs e)
+    {
+        _seeking = null;
+        ShowTime();
     }
 
     static string Clock(TimeSpan time) => time.ToString(time.TotalHours >= 1 ? @"h\:mm\:ss" : @"m\:ss");
@@ -255,21 +317,39 @@ public partial class NotchWindow : Window
     void ShowTint()
     {
         Tint.Background = CallTab.IsChecked == true ? CallGlow : _songGlow;
-        Tint.Visibility = Show(_mode == Mode.Open);
-        CallTint.Visibility = Show(_mode == Mode.Open && CallTab.IsChecked == true);
+        Fade(Tint, _mode == Mode.Open);
+        Fade(CallTint, _mode == Mode.Open && CallTab.IsChecked == true);
     }
 
     void SetMode(Mode mode)
     {
         _mode = mode;
-        Shell.CornerRadius = mode == Mode.Open ? new(0, 0, 28, 28) : mode == Mode.Toast ? new(0, 0, 24, 24) : new(0, 0, 16, 16);
         ShowTint();
         RestCall.Visibility = Show(_discord.State.InCall);
         RestSong.Visibility = Show(!_discord.State.InCall);
-        if (mode == Mode.Open || mode == Mode.Rest && Active) _frame.Start(); else _frame.Stop();
-        RestView.Visibility = Show(mode == Mode.Rest && Active);
-        OpenView.Visibility = Show(mode == Mode.Open);
-        ToastView.Visibility = Show(mode == Mode.Toast);
+        if (mode == Mode.Open || mode == Mode.Rest && _discord.State.InCall) _frame.Start(); else _frame.Stop();
+        Dance(mode == Mode.Rest && _song.IsPlaying && !_discord.State.InCall);
+        Fade(RestView, mode == Mode.Rest && Active);
+        Fade(OpenView, mode == Mode.Open);
+        Fade(ToastView, mode == Mode.Toast);
+    }
+
+    /// <summary>IsHitTestVisible tells which way the element is going: one that fades out must not take clicks.</summary>
+    static void Fade(UIElement element, bool show)
+    {
+        if (element.IsHitTestVisible == show) return;
+        element.IsHitTestVisible = show;
+        if (show) element.Visibility = Visibility.Visible;
+        var fade = new DoubleAnimation(show ? 1 : 0, TimeSpan.FromMilliseconds(show ? 240 : 120));
+        fade.Completed += (_, _) => { if (!element.IsHitTestVisible) element.Visibility = Visibility.Collapsed; };
+        element.BeginAnimation(OpacityProperty, fade);
+    }
+
+    /// <summary>The corners grow with the notch.</summary>
+    void OnShellSize(object sender, SizeChangedEventArgs e)
+    {
+        var radius = Math.Clamp(16 + (e.NewSize.Height - 30) * 0.1, 16, 28);
+        Shell.CornerRadius = Tint.CornerRadius = CallTint.CornerRadius = ToastTint.CornerRadius = new(0, 0, radius, radius);
     }
 
     void ShowCall()
@@ -389,8 +469,8 @@ public partial class NotchWindow : Window
     {
         if (size == _size) return;
         _size = size;
-        var ease = new CubicEase { EasingMode = EasingMode.EaseOut };
-        var duration = TimeSpan.FromMilliseconds(220);
+        IEasingFunction ease = _mode == Mode.Rest ? Smooth : Spring;
+        var duration = TimeSpan.FromMilliseconds(_mode == Mode.Rest ? 320 : 400);
         Shell.BeginAnimation(WidthProperty, new DoubleAnimation(size.Width, duration) { EasingFunction = ease });
         Shell.BeginAnimation(HeightProperty, new DoubleAnimation(size.Height, duration) { EasingFunction = ease });
     }
@@ -413,6 +493,8 @@ public partial class NotchWindow : Window
         ClipboardPanel.Visibility = Show(ClipboardTab.IsChecked == true);
         ShowCopies();
         FitTab();
+        foreach (var panel in new UIElement[] { HomePanel, CallPanel, FilesPanel, ClipboardPanel })
+            if (panel.IsVisible) panel.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200)));
     }
 
     void ShowCopies()

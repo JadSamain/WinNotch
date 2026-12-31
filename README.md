@@ -8,6 +8,12 @@ Un notch en haut de l'écran Windows : musique, fichiers épinglés, captures, p
 
 Au démarrage de Windows : `Win+R`, `shell:startup`, puis glisse-y un raccourci vers `WinNotch.exe`.
 
+## Musique
+
+Le notch suit le dernier lecteur lancé. Fais glisser la barre pour avancer ou reculer. Survole l'icône ♪ ou la pochette pour le bouton pause.
+
+Apple Music refuse les déplacements demandés par Windows : le notch bouge donc le curseur de sa fenêtre, qui doit rester ouverte (réduite, ça marche).
+
 ## Discord
 
 Ouvre le notch, « Connecter Discord », puis accepte dans Discord. À faire une seule fois.
