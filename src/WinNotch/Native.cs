@@ -23,6 +23,9 @@ static class Native
     [DllImport("user32.dll")]
     public static extern bool AddClipboardFormatListener(IntPtr hwnd);
 
+    [DllImport("user32.dll")]
+    public static extern bool SetForegroundWindow(IntPtr hwnd);
+
     public static void MakeNonActivating(IntPtr hwnd) =>
         SetWindowLongPtr(hwnd, GWL_EXSTYLE,
             (IntPtr)((long)GetWindowLongPtr(hwnd, GWL_EXSTYLE) | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE));

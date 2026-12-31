@@ -34,6 +34,12 @@ public partial class App : Application
             "discord-ipc-", TimeSpan.FromSeconds(5));
         MainWindow = new NotchWindow(media, pins, discord, http, Path.Combine(Data, "lyrics.on"));
         MainWindow.Show();
+        // An overlay that vanishes is worse than one failed action. Only once the window is visible, or a failed start would linger.
+        DispatcherUnhandledException += (_, error) =>
+        {
+            error.Handled = true;
+            try { File.AppendAllText(Path.Combine(Data, "errors.log"), $"{DateTime.Now:s} {error.Exception}\n"); } catch (Exception) { }
+        };
         _ = Task.Run(() => discord.RunAsync(_stop.Token));
         await media.StartAsync();
     }

@@ -52,7 +52,7 @@ public partial class NotchWindow : Window
     readonly string _lyricsFlag; // this file exists when lyrics are on
     IReadOnlyList<LyricLine> _lyrics = Array.Empty<LyricLine>();
     string _lyricsHint = "";
-    (string, string) _lyricsSong;
+    (string, string, bool) _lyricsSong; // title, artist, duration known
     int _lyricsTurn;
     bool _wasInCall;
     Size _size;
@@ -169,7 +169,7 @@ public partial class NotchWindow : Window
 
         // shortcut: the bars move by themselves, reading the real sound level would need an audio capture.
         for (var i = 0; i < Equalizer.Children.Count; i++)
-            ((Border)Equalizer.Children[i]).Height = 4 + 5 * (1 + Math.Sin(position.TotalSeconds * (5 + i * 1.7) + i * 2));
+            ((Border)Equalizer.Children[i]).Height = 4 + 5 * (1 + Math.Sin(DateTime.Now.TimeOfDay.TotalSeconds * (5 + i * 1.7) + i * 2));
         if (_mode == Mode.Rest) FitRest();
     }
 
@@ -185,7 +185,7 @@ public partial class NotchWindow : Window
     async void LoadLyrics()
     {
         LyricsPanel.Visibility = Show(LyricsButton.IsChecked == true);
-        var song = LyricsButton.IsChecked == true && _song != MediaState.Empty ? (_song.Title, _song.Artist) : default;
+        var song = LyricsButton.IsChecked == true && _song != MediaState.Empty ? (_song.Title, _song.Artist, _song.Duration > TimeSpan.Zero) : default;
         if (song == _lyricsSong) return;
         _lyricsSong = song;
         _lyrics = Array.Empty<LyricLine>();
@@ -234,6 +234,11 @@ public partial class NotchWindow : Window
 
     void ShowRest()
     {
+        // While closed, so that the tab in use never changes: open next on the call, and leave its tab once it is over.
+        var inCall = _discord.State.InCall;
+        if (inCall && !_wasInCall) CallTab.IsChecked = true;
+        else if (!inCall && CallTab.IsChecked == true) HomeTab.IsChecked = true;
+        _wasInCall = inCall;
         SetMode(Mode.Rest);
         FitRest();
     }
@@ -297,13 +302,6 @@ public partial class NotchWindow : Window
         RestLive.Visibility = Show(!muted);
         RestMuted.Visibility = Show(muted);
 
-        // A call that starts or ends changes what the notch opens on, but never the tab being used.
-        if (call.InCall != _wasInCall && _mode != Mode.Open)
-        {
-            if (call.InCall) CallTab.IsChecked = true;
-            else if (CallTab.IsChecked == true) HomeTab.IsChecked = true;
-        }
-        _wasInCall = call.InCall;
         ShowTime();
         if (_mode == Mode.Rest) ShowRest();
     }
@@ -360,8 +358,8 @@ public partial class NotchWindow : Window
     {
         if (_toast is not { } toast) return;
         ShowRest();
-        await _discord.OpenChannelAsync(toast.ChannelId);
-        try { Process.Start(new ProcessStartInfo("discord://-/") { UseShellExecute = true })?.Dispose(); } // brings Discord to the front
+        var link = await _discord.OpenChannelAsync(toast.ChannelId);
+        try { Process.Start(new ProcessStartInfo(link) { UseShellExecute = true })?.Dispose(); }
         catch (Win32Exception) { }
     }
 
@@ -440,6 +438,7 @@ public partial class NotchWindow : Window
         var turn = ++_pinsTurn;
         var paths = _pins.Items.ToArray();
         NoPins.Visibility = Show(paths.Length == 0);
+        PinsWarning.Text = _pins.Warning;
         // Off the UI thread: an unreachable network path can block for seconds.
         var views = await Task.Run(() => paths.Select(p =>
         {
@@ -449,27 +448,40 @@ public partial class NotchWindow : Window
         if (turn == _pinsTurn) Pins.ItemsSource = views;
     }
 
-    static PinView PinOf(object sender) => (PinView)((FrameworkElement)sender).DataContext;
+    // Null when the list was reloaded meanwhile, with a menu still open on an old tile.
+    static PinView? PinOf(object sender) => ((FrameworkElement)sender).DataContext as PinView;
+
+    /// <summary>A window that never takes the focus is not told about clicks elsewhere: without this its menu would stay open.</summary>
+    void OnMenuOpened(object sender, RoutedEventArgs e)
+    {
+        if (PresentationSource.FromVisual((Visual)sender) is HwndSource popup) Native.SetForegroundWindow(popup.Handle);
+    }
 
     void OnPinClick(object sender, RoutedEventArgs e)
     {
-        try { Process.Start(new ProcessStartInfo(PinOf(sender).Target) { UseShellExecute = true })?.Dispose(); }
+        if (PinOf(sender) is not { } pin) return;
+        try { Process.Start(new ProcessStartInfo(pin.Target) { UseShellExecute = true })?.Dispose(); }
         catch (Win32Exception) { ShowPins(); } // missing file, or the user cancelled
     }
 
-    void OnUnpin(object sender, RoutedEventArgs e) => _pins.Remove(PinOf(sender).Target);
+    void OnUnpin(object sender, RoutedEventArgs e)
+    {
+        if (PinOf(sender) is not { } pin) return;
+        _pins.Remove(pin.Target);
+        ShowPins(); // shows the warning if it could not be saved
+    }
 
     void OnPinDown(object sender, MouseButtonEventArgs e) => _dragStart = e.GetPosition(this);
 
     void OnPinMove(object sender, MouseEventArgs e)
     {
         var moved = e.GetPosition(this) - _dragStart;
-        if (e.LeftButton != MouseButtonState.Pressed ||
+        if (PinOf(sender) is not { } pin || sender is not Button { IsMouseCaptured: true } || // pressed on this very tile
             Math.Abs(moved.X) < SystemParameters.MinimumHorizontalDragDistance &&
             Math.Abs(moved.Y) < SystemParameters.MinimumVerticalDragDistance) return;
         // Copy only: dropping a pin somewhere must never move the original.
         DragDrop.DoDragDrop((DependencyObject)sender,
-            new DataObject(DataFormats.FileDrop, new[] { PinOf(sender).Target }), DragDropEffects.Copy);
+            new DataObject(DataFormats.FileDrop, new[] { pin.Target }), DragDropEffects.Copy);
     }
 
     void OnDrag(object sender, DragEventArgs e)
@@ -487,8 +499,10 @@ public partial class NotchWindow : Window
 
     void OnDrop(object sender, DragEventArgs e)
     {
+        OnDrag(sender, e); // answer with the same effect: the source must never believe its files were moved
         if (e.Data.GetData(DataFormats.FileDrop) is not string[] paths) return;
         foreach (var path in paths) _pins.Add(path);
+        ShowPins();
         Peek(NotchTab.Files, TimeSpan.FromSeconds(1.5));
     }
 

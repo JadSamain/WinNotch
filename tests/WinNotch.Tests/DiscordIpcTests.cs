@@ -66,7 +66,7 @@ public sealed class DiscordIpcTests : IDisposable
     {
         await using var ipc = await Connect();
         await _discord.SendAsync(3, "{\"a\":1}");
-        await ipc.SendAsync("A", new { }); // the pong is written before this command is
+        for (var i = 0; i < 500 && _discord.Received.All(f => f.Op != 4); i++) await Task.Delay(10);
         Assert.Contains(_discord.Received, f => f.Op == 4 && f.Json == "{\"a\":1}");
     }
 

@@ -121,12 +121,14 @@ public class DiscordClient
                 });
                 if (id == null || id == _followed) return;
                 var previous = _followed;
-                _followed = id;
                 foreach (var evt in ChannelEvents)
                 {
-                    if (previous != null) await ipc.SendAsync("UNSUBSCRIBE", new { channel_id = previous }, evt);
-                    await ipc.SendAsync("SUBSCRIBE", new { channel_id = id }, evt);
+                    // One refused event must not cost the others.
+                    if (previous != null)
+                        try { await ipc.SendAsync("UNSUBSCRIBE", new { channel_id = previous }, evt); } catch (DiscordRpcException) { }
+                    try { await ipc.SendAsync("SUBSCRIBE", new { channel_id = id }, evt); } catch (DiscordRpcException) { }
                 }
+                _followed = id;
                 // Read once more: someone may have joined before the subscription was active.
             }
         }
@@ -161,7 +163,15 @@ public class DiscordClient
             Update(s => s.WithoutCall());
     }
 
-    public Task OpenChannelAsync(string channelId) => TrySendAsync("SELECT_TEXT_CHANNEL", new { channel_id = channelId });
+    /// <returns>A link that brings Discord to the front on that conversation.</returns>
+    public async Task<string> OpenChannelAsync(string channelId)
+    {
+        var channel = await TrySendAsync("SELECT_TEXT_CHANNEL", new { channel_id = channelId });
+        var guild = channel is { } found ? Text(found, "guild_id") : null;
+        // The link goes to the shell: only let numbers through.
+        return ulong.TryParse(channelId, out var id) && (guild == null || ulong.TryParse(guild, out _))
+            ? $"discord://-/channels/{guild ?? "@me"}/{id}" : "discord://-/";
+    }
 
     async Task SetVoiceAsync(object args)
     {
@@ -204,7 +214,8 @@ public class DiscordClient
     }
 
     internal static string? Text(JsonElement json, string name) =>
-        json.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+        json.ValueKind == JsonValueKind.Object && json.TryGetProperty(name, out var value) &&
+        value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
     static CallState WithVoice(CallState state, JsonElement voice) => state with
     {
@@ -213,8 +224,8 @@ public class DiscordClient
     };
 
     static bool? Flag(JsonElement json, string name) =>
-        json.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False
-            ? value.GetBoolean() : null;
+        json.ValueKind == JsonValueKind.Object && json.TryGetProperty(name, out var value) &&
+        value.ValueKind is JsonValueKind.True or JsonValueKind.False ? value.GetBoolean() : null;
 
     void Update(Func<CallState, CallState> change)
     {

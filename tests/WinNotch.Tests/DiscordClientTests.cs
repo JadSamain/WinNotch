@@ -157,6 +157,36 @@ public sealed class DiscordClientTests : IDisposable
     }
 
     [Fact]
+    public async Task Empty_reply_is_harmless()
+    {
+        var client = await Start();
+        _discord.Reply = (_, _) => new FakeDiscord.JsonNull();
+        await client.ToggleMuteAsync();
+        Assert.False(client.State.Muted);
+    }
+
+    [Fact]
+    public async Task Refused_unsubscribe_still_follows_the_new_channel()
+    {
+        await Start();
+        _channel = Channel("10", Member("4", "Dan"));
+        _discord.Reply = (cmd, r) => cmd == "UNSUBSCRIBE" ? new FakeDiscord.Error(4004, "event") : Answer(cmd, r);
+        await _discord.EventAsync("VOICE_CHANNEL_SELECT", new { channel_id = "10" });
+        await Until(() => _discord.Commands("SUBSCRIBE").Count(c => c.GetProperty("args").GetRawText().Contains("10")) == 5);
+    }
+
+    [Theory]
+    [InlineData("77", "5", "discord://-/channels/77/5")]
+    [InlineData(null, "5", "discord://-/channels/@me/5")] // private message
+    [InlineData("77", "5/../x", "discord://-/")]
+    public async Task Notification_link_targets_its_conversation(string? guild, string channel, string link)
+    {
+        _discord.Reply = (cmd, r) => cmd == "SELECT_TEXT_CHANNEL" ? new { guild_id = guild } : Answer(cmd, r);
+        var client = await Start();
+        Assert.Equal(link, await client.OpenChannelAsync(channel));
+    }
+
+    [Fact]
     public async Task Without_token_asks_for_consent_only_on_click()
     {
         _storedToken = null;

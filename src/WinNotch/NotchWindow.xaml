@@ -168,7 +168,7 @@
           HorizontalAlignment="Center" VerticalAlignment="Top"
           AllowDrop="True" DragEnter="OnDrag" DragOver="OnDrag" DragLeave="OnDragLeave" Drop="OnDrop">
     <Border.ContextMenu>
-      <ContextMenu>
+      <ContextMenu Opened="OnMenuOpened">
         <MenuItem Header="Quitter" Click="OnQuit" />
       </ContextMenu>
     </Border.ContextMenu>
@@ -344,6 +344,7 @@
           </UniformGrid>
         </Grid>
         <Grid x:Name="FilesPanel" Grid.Row="1" Height="150" Margin="18,2,18,0" Visibility="Collapsed">
+          <TextBlock x:Name="PinsWarning" FontSize="12" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" VerticalAlignment="Bottom" />
           <TextBlock x:Name="NoPins" Text="Dépose ici un fichier ou un dossier pour l'épingler." Foreground="{StaticResource Muted}"
                      HorizontalAlignment="Center" VerticalAlignment="Center" />
           <ScrollViewer VerticalScrollBarVisibility="Hidden" Focusable="False">
@@ -357,7 +358,7 @@
                           Opacity="{Binding Opacity}" ToolTip="{Binding Tip}" AutomationProperties.Name="{Binding Name}"
                           Click="OnPinClick" PreviewMouseLeftButtonDown="OnPinDown" PreviewMouseMove="OnPinMove">
                     <Button.ContextMenu>
-                      <ContextMenu>
+                      <ContextMenu Opened="OnMenuOpened">
                         <MenuItem Header="Retirer du notch" Click="OnUnpin" />
                       </ContextMenu>
                     </Button.ContextMenu>

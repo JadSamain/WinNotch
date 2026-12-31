@@ -14,9 +14,13 @@ Ouvre le notch, « Connecter Discord », puis accepte dans Discord. À faire une
 
 Pour utiliser une autre application Discord : sur https://discord.com/developers/applications, crée-la, ajoute la redirection `http://localhost` et active « Public Client » dans OAuth2, puis remplace `DiscordClientId` dans `src/WinNotch/App.xaml.cs`.
 
+## Paroles
+
+Le bouton « Paroles » est éteint par défaut. Allumé, il envoie le titre et l'artiste en cours à https://lrclib.net pour trouver les paroles synchronisées. Le choix est mémorisé.
+
 ## Données
 
-Dans `%USERPROFILE%\.winnotch` : `pins.json` (épingles) et `discord.bin` (jeton chiffré). Le presse-papiers et les notifications ne sont jamais écrits sur disque.
+Dans `%USERPROFILE%\.winnotch` : `pins.json` (épingles), `discord.bin` (jeton chiffré), `lyrics.on` (présent si les paroles sont allumées) et `errors.log` (erreurs éventuelles). Le presse-papiers et les notifications ne sont jamais écrits sur disque.
 
 ## Développer
 

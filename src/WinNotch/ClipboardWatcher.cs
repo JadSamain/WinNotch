@@ -52,7 +52,7 @@ public class ClipboardWatcher
 
     async void Record()
     {
-        for (var attempt = 0; attempt < 5; attempt++)
+        for (var attempt = 0; attempt < 2; attempt++) // WPF already retries for a second by itself
         {
             await Task.Delay(50); // the app that just copied often still holds the clipboard
             try

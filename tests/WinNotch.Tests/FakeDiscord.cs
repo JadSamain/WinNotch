@@ -21,7 +21,7 @@ sealed class FakeDiscord : IDisposable
     public FakeDiscord(string? prefix = null)
     {
         Prefix = prefix ?? $"fake-discord-{Guid.NewGuid():N}-";
-        _pipe = new(Prefix + "0", PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        _pipe = new(Prefix + "0", PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 65536, 65536);
         _ = Task.Run(ServeAsync);
     }
 

@@ -38,7 +38,27 @@ public sealed class PinnedFilesTests : IDisposable
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Json)!);
         File.WriteAllText(Json, content);
-        Assert.Equal(Defaults, Load().Items);
+        var pins = Load();
+        Assert.Equal(Defaults, pins.Items);
+        Assert.NotNull(pins.Warning);
         Assert.Equal(content, File.ReadAllText(Json + ".bak"));
+    }
+
+    [Fact]
+    public void Locked_file_neither_blocks_the_start_nor_gets_replaced()
+    {
+        var pins = Load();
+        pins.Add(@"C:\A");
+        PinnedFiles during;
+        using (File.Open(Json, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+        {
+            during = Load();
+            Assert.Equal(Defaults, during.Items);
+            Assert.NotNull(during.Warning);
+            pins.Remove(@"C:\A"); // cannot be saved: must not throw
+            Assert.NotNull(pins.Warning);
+        }
+        during.Add(@"C:\B");
+        Assert.Equal(Defaults.Append(@"C:\A"), Load().Items);
     }
 }
