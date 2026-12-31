@@ -107,7 +107,15 @@
       </ContextMenu>
     </Border.ContextMenu>
     <Grid ClipToBounds="True">
-      <Grid x:Name="RestView" />
+      <Grid x:Name="RestView" Height="30" Margin="12,0" VerticalAlignment="Top" Visibility="Collapsed">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <Border x:Name="RestCover" Width="18" Height="18" CornerRadius="5" Margin="0,0,8,0" />
+        <TextBlock x:Name="RestTitle" Grid.Column="1" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+      </Grid>
 
       <Grid x:Name="OpenView" Width="640" Height="240" Visibility="Collapsed">
         <Grid.RowDefinitions>
@@ -119,7 +127,35 @@
           <RadioButton x:Name="FilesTab" Style="{StaticResource TabButton}" Content="Fichiers" Checked="OnTabChecked" />
           <RadioButton x:Name="ClipboardTab" Style="{StaticResource TabButton}" Content="Presse-papiers" Checked="OnTabChecked" />
         </StackPanel>
-        <Grid x:Name="HomePanel" Grid.Row="1" Margin="22,8,22,20" />
+        <Grid x:Name="HomePanel" Grid.Row="1" Margin="22,8,22,20">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition />
+            <ColumnDefinition Width="196" />
+          </Grid.ColumnDefinitions>
+          <Grid Margin="0,0,20,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition />
+            </Grid.ColumnDefinitions>
+            <Border Width="120" Height="120" CornerRadius="16" Background="{StaticResource Tile}">
+              <Grid>
+                <TextBlock Style="{StaticResource Glyph}" Text="&#xE8D6;" FontSize="34" Foreground="{StaticResource Muted}" />
+                <Border x:Name="Cover" CornerRadius="16" />
+              </Grid>
+            </Border>
+            <StackPanel Grid.Column="1" Margin="18,0,0,0" VerticalAlignment="Center">
+              <TextBlock x:Name="SongTitle" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+              <TextBlock x:Name="SongArtist" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,14" />
+              <StackPanel Orientation="Horizontal">
+                <Button x:Name="PreviousButton" Style="{StaticResource IconButton}" Content="&#xE892;" Click="OnPrevious"
+                        ToolTip="Précédent" AutomationProperties.Name="Précédent" />
+                <Button x:Name="PlayButton" Style="{StaticResource IconButton}" Margin="10,0" Click="OnPlay" />
+                <Button x:Name="NextButton" Style="{StaticResource IconButton}" Content="&#xE893;" Click="OnNext"
+                        ToolTip="Suivant" AutomationProperties.Name="Suivant" />
+              </StackPanel>
+            </StackPanel>
+          </Grid>
+        </Grid>
         <Grid x:Name="FilesPanel" Grid.Row="1" Margin="22,4,22,16" Visibility="Collapsed" />
         <Grid x:Name="ClipboardPanel" Grid.Row="1" Margin="22,4,22,16" Visibility="Collapsed" />
       </Grid>

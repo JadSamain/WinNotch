@@ -1,6 +1,9 @@
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Threading;
 
@@ -15,9 +18,18 @@ public partial class NotchWindow : Window
     readonly DispatcherTimer _close = new();
     readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromSeconds(1) };
 
-    public NotchWindow()
+    readonly MediaService _media;
+    MediaState _song = MediaState.Empty;
+    bool _resting = true;
+
+    bool Active => _song.IsPlaying;
+
+    public NotchWindow(MediaService media)
     {
         InitializeComponent();
+        _media = media;
+        _media.Changed += ShowSong;
+        ShowSong(_song);
         Shell.MouseEnter += (_, _) => { _close.Stop(); ShowOpen(); };
         Shell.MouseLeave += (_, _) => CloseAfter(TimeSpan.FromMilliseconds(300));
         _close.Tick += (_, _) => TryClose();
@@ -43,8 +55,32 @@ public partial class NotchWindow : Window
         CloseAfter(duration);
     }
 
+    void ShowSong(MediaState song)
+    {
+        _song = song;
+        SongTitle.Text = RestTitle.Text = song.Title;
+        SongTitle.ToolTip = song.Title;
+        SongArtist.Text = song.Artist;
+        Cover.Background = RestCover.Background =
+            song.Cover == null ? null : new ImageBrush(song.Cover) { Stretch = Stretch.UniformToFill };
+        RestCover.Visibility = Show(song.Cover != null);
+        PreviousButton.IsEnabled = song.CanPrevious;
+        PlayButton.IsEnabled = song.CanToggle;
+        NextButton.IsEnabled = song.CanNext;
+        SetButton(PlayButton, song.IsPlaying ? "\uE769" : "\uE768", song.IsPlaying ? "Pause" : "Lecture");
+        if (_resting) ShowRest();
+    }
+
+    static void SetButton(Button button, string glyph, string label)
+    {
+        button.Content = glyph;
+        button.ToolTip = label;
+        AutomationProperties.SetName(button, label);
+    }
+
     void ShowOpen()
     {
+        _resting = false;
         RestView.Visibility = Visibility.Collapsed;
         OpenView.Visibility = Visibility.Visible;
         Resize(OpenSize);
@@ -52,9 +88,10 @@ public partial class NotchWindow : Window
 
     void ShowRest()
     {
+        _resting = true;
         OpenView.Visibility = Visibility.Collapsed;
-        RestView.Visibility = Visibility.Visible;
-        Resize(IdleSize);
+        RestView.Visibility = Show(Active);
+        Resize(Active ? ActiveSize : IdleSize);
     }
 
     void CloseAfter(TimeSpan delay)
@@ -95,6 +132,10 @@ public partial class NotchWindow : Window
     }
 
     static Visibility Show(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
+
+    async void OnPrevious(object sender, RoutedEventArgs e) => await _media.PreviousAsync();
+    async void OnPlay(object sender, RoutedEventArgs e) => await _media.ToggleAsync();
+    async void OnNext(object sender, RoutedEventArgs e) => await _media.NextAsync();
 
     void OnQuit(object sender, RoutedEventArgs e) => Close();
 }
