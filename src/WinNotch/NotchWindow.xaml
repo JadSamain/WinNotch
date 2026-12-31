@@ -100,7 +100,8 @@
   </Window.Resources>
 
   <Border x:Name="Shell" Width="160" Height="8" Background="Black" BorderBrush="#2A2A2F" BorderThickness="1,0,1,1" CornerRadius="0,0,18,18"
-          HorizontalAlignment="Center" VerticalAlignment="Top" AllowDrop="True">
+          HorizontalAlignment="Center" VerticalAlignment="Top"
+          AllowDrop="True" DragEnter="OnDrag" DragOver="OnDrag" DragLeave="OnDragLeave" Drop="OnDrop">
     <Border.ContextMenu>
       <ContextMenu>
         <MenuItem Header="Quitter" Click="OnQuit" />
@@ -156,7 +157,34 @@
             </StackPanel>
           </Grid>
         </Grid>
-        <Grid x:Name="FilesPanel" Grid.Row="1" Margin="22,4,22,16" Visibility="Collapsed" />
+        <Grid x:Name="FilesPanel" Grid.Row="1" Margin="18,4,18,16" Visibility="Collapsed">
+          <TextBlock x:Name="NoPins" Text="Dépose ici un fichier ou un dossier pour l'épingler." Foreground="{StaticResource Muted}"
+                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+          <ScrollViewer VerticalScrollBarVisibility="Hidden" Focusable="False">
+            <ItemsControl x:Name="Pins">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Button Style="{StaticResource TileButton}" Width="92" Height="80" Margin="4" Padding="6"
+                          Opacity="{Binding Opacity}" ToolTip="{Binding Tip}" AutomationProperties.Name="{Binding Name}"
+                          Click="OnPinClick" PreviewMouseLeftButtonDown="OnPinDown" PreviewMouseMove="OnPinMove">
+                    <Button.ContextMenu>
+                      <ContextMenu>
+                        <MenuItem Header="Retirer du notch" Click="OnUnpin" />
+                      </ContextMenu>
+                    </Button.ContextMenu>
+                    <StackPanel>
+                      <Image Source="{Binding Icon}" Width="32" Height="32" Margin="0,2,0,6" />
+                      <TextBlock Text="{Binding Name}" FontSize="12" MaxWidth="80" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Grid>
         <Grid x:Name="ClipboardPanel" Grid.Row="1" Margin="22,4,22,16" Visibility="Collapsed" />
       </Grid>
     </Grid>

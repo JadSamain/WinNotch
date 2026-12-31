@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -5,11 +7,18 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace WinNotch;
 
 public enum NotchTab { Home, Files, Clipboard }
+
+record PinView(string Path, string Name, BitmapSource? Icon)
+{
+    public double Opacity => Icon == null ? 0.4 : 1;
+    public string Tip => Icon == null ? $"Introuvable : {Path}" : Path;
+}
 
 public partial class NotchWindow : Window
 {
@@ -19,17 +28,22 @@ public partial class NotchWindow : Window
     readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromSeconds(1) };
 
     readonly MediaService _media;
+    readonly PinnedFiles _pins;
+    int _pinsTurn;
+    Point _dragStart;
     MediaState _song = MediaState.Empty;
     bool _resting = true;
 
     bool Active => _song.IsPlaying;
 
-    public NotchWindow(MediaService media)
+    public NotchWindow(MediaService media, PinnedFiles pins)
     {
         InitializeComponent();
         _media = media;
         _media.Changed += ShowSong;
         ShowSong(_song);
+        _pins = pins;
+        _pins.Items.CollectionChanged += (_, _) => ShowPins();
         Shell.MouseEnter += (_, _) => { _close.Stop(); ShowOpen(); };
         Shell.MouseLeave += (_, _) => CloseAfter(TimeSpan.FromMilliseconds(300));
         _close.Tick += (_, _) => TryClose();
@@ -128,10 +142,68 @@ public partial class NotchWindow : Window
         if (ClipboardPanel == null) return; // raised while the XAML is still loading
         HomePanel.Visibility = Show(HomeTab.IsChecked == true);
         FilesPanel.Visibility = Show(FilesTab.IsChecked == true);
+        if (FilesTab.IsChecked == true) ShowPins(); // files may have moved since last time
         ClipboardPanel.Visibility = Show(ClipboardTab.IsChecked == true);
     }
 
     static Visibility Show(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;
+
+    async void ShowPins()
+    {
+        var turn = ++_pinsTurn;
+        var paths = _pins.Items.ToArray();
+        NoPins.Visibility = Show(paths.Length == 0);
+        // Off the UI thread: an unreachable network path can block for seconds.
+        var views = await Task.Run(() => paths.Select(p =>
+        {
+            var (name, icon) = Native.ShellInfo(p);
+            return new PinView(p, name, icon);
+        }).ToList());
+        if (turn == _pinsTurn) Pins.ItemsSource = views;
+    }
+
+    static PinView PinOf(object sender) => (PinView)((FrameworkElement)sender).DataContext;
+
+    void OnPinClick(object sender, RoutedEventArgs e)
+    {
+        try { Process.Start(new ProcessStartInfo(PinOf(sender).Path) { UseShellExecute = true })?.Dispose(); }
+        catch (Win32Exception) { ShowPins(); } // missing file, or the user cancelled
+    }
+
+    void OnUnpin(object sender, RoutedEventArgs e) => _pins.Remove(PinOf(sender).Path);
+
+    void OnPinDown(object sender, MouseButtonEventArgs e) => _dragStart = e.GetPosition(this);
+
+    void OnPinMove(object sender, MouseEventArgs e)
+    {
+        var moved = e.GetPosition(this) - _dragStart;
+        if (e.LeftButton != MouseButtonState.Pressed ||
+            Math.Abs(moved.X) < SystemParameters.MinimumHorizontalDragDistance &&
+            Math.Abs(moved.Y) < SystemParameters.MinimumVerticalDragDistance) return;
+        // Copy only: dropping a pin somewhere must never move the original.
+        DragDrop.DoDragDrop((DependencyObject)sender,
+            new DataObject(DataFormats.FileDrop, new[] { PinOf(sender).Path }), DragDropEffects.Copy);
+    }
+
+    void OnDrag(object sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        e.Effects = !e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.None
+            : e.AllowedEffects.HasFlag(DragDropEffects.Link) ? DragDropEffects.Link
+            : e.AllowedEffects & DragDropEffects.Copy;
+        if (e.Effects == DragDropEffects.None) return;
+        _close.Stop();
+        if (_resting) Expand(NotchTab.Files);
+    }
+
+    void OnDragLeave(object sender, DragEventArgs e) => CloseAfter(TimeSpan.FromMilliseconds(300));
+
+    void OnDrop(object sender, DragEventArgs e)
+    {
+        if (e.Data.GetData(DataFormats.FileDrop) is not string[] paths) return;
+        foreach (var path in paths) _pins.Add(path);
+        Peek(NotchTab.Files, TimeSpan.FromSeconds(1.5));
+    }
 
     async void OnPrevious(object sender, RoutedEventArgs e) => await _media.PreviousAsync();
     async void OnPlay(object sender, RoutedEventArgs e) => await _media.ToggleAsync();

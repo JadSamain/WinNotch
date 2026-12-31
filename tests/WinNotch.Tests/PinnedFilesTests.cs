@@ -1,0 +1,44 @@
+using System.IO;
+
+namespace WinNotch.Tests;
+
+public sealed class PinnedFilesTests : IDisposable
+{
+    static readonly string[] Defaults = { @"C:\Bureau", @"C:\Docs" };
+    readonly string _dir = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), Path.GetRandomFileName())).FullName;
+    string Json => Path.Combine(_dir, "data", "pins.json");
+    PinnedFiles Load() => new(Json, Defaults);
+
+    public void Dispose() => Directory.Delete(_dir, true);
+
+    [Fact]
+    public void First_run_uses_defaults() => Assert.Equal(Defaults, Load().Items);
+
+    [Fact]
+    public void Add_persists_and_ignores_duplicates()
+    {
+        var pins = Load();
+        pins.Add(@"C:\A");
+        pins.Add(@"c:\a\");
+        Assert.Equal(Defaults.Append(@"C:\A"), Load().Items);
+    }
+
+    [Fact]
+    public void Removing_everything_stays_empty_after_reload()
+    {
+        var pins = Load();
+        foreach (var path in Defaults) pins.Remove(path);
+        Assert.Empty(Load().Items);
+    }
+
+    [Theory]
+    [InlineData("{oops")]
+    [InlineData("null")]
+    public void Corrupt_json_falls_back_and_keeps_a_copy(string content)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(Json)!);
+        File.WriteAllText(Json, content);
+        Assert.Equal(Defaults, Load().Items);
+        Assert.Equal(content, File.ReadAllText(Json + ".bak"));
+    }
+}
