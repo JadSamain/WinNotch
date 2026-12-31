@@ -67,11 +67,14 @@ public partial class NotchWindow : Window
     int? _brightness; // still to be sent to the screen
     bool _sendingBrightness;
     static readonly TimeSpan LyricsLead = TimeSpan.FromSeconds(0.35); // the time to slide in, and to start reading
-    Brush? _songGlow;
-    static readonly Brush CallGlow = Glow(Color.FromRgb(0x4E, 0x52, 0xB8));
+    Color _songColor = NoCover, _tint = NoCover;
+    static readonly Color NoCover = Color.FromRgb(0x3E, 0x40, 0x52), CallColor = Color.FromRgb(0x4E, 0x52, 0xB8);
 
-    static readonly IEasingFunction Smooth = new QuinticEase(), Spring = new BackEase { Amplitude = 0.25 }, // both ease out
+    static readonly IEasingFunction Smooth = new QuinticEase(), Soft = new Spring(0.8), Bouncy = new Spring(0.5),
         Calm = new CubicEase { EasingMode = EasingMode.EaseInOut };
+
+    /// <summary>Duration of an animation: none when the user turned animations off in Windows.</summary>
+    static TimeSpan Ms(int milliseconds) => TimeSpan.FromMilliseconds(SystemParameters.ClientAreaAnimation ? milliseconds : 0);
 
     enum Mode { Rest, Open, Toast, Event }
 
@@ -86,6 +89,7 @@ public partial class NotchWindow : Window
         LyricsButton.IsChecked = File.Exists(lyricsFlag);
         _frame.Tick += (_, _) => ShowTime();
         _dance.Tick += (_, _) => Dance();
+        Tint.Background = Glow(_tint);
         _discord = discord;
         _discord.Changed += () => Dispatcher.InvokeAsync(ShowCall);
         _discord.NotificationReceived += n => Dispatcher.InvokeAsync(() => ShowNotification(n));
@@ -112,6 +116,7 @@ public partial class NotchWindow : Window
         };
         Copies.ItemsSource = _copies.Items;
         _copies.Items.CollectionChanged += (_, _) => ShowCopies();
+        MoveTabPill();
         FollowScreen();
         _tick.Start();
     }
@@ -136,19 +141,29 @@ public partial class NotchWindow : Window
 
     void ShowSong(MediaState song)
     {
-        var newCover = song.Cover != _song.Cover || _songGlow == null;
+        var newCover = song.Cover != _song.Cover;
+        if (song.Title != _song.Title)
+        {
+            SlideUp(SongTitle, 12, 0);
+            SlideUp(SongArtist, 18, 0);
+        }
         _song = song;
         SongTitle.Text = song.Title;
         SongTitle.ToolTip = song.Title;
         SongArtist.Text = song.Artist;
         SongArtist.Visibility = Show(song.Artist != "");
-        RestTitle.Text = song.Artist == "" ? song.Title : $"{song.Title} - {song.Artist}";
+        RestTitle.Text = song.Title;
+        RestArtist.Text = song.Artist == "" ? "" : $" - {song.Artist}";
         if (newCover)
         {
+            CoverBefore.Background = Cover.Background;
             Cover.Background = RestCover.Background =
                 song.Cover == null ? null : new ImageBrush(song.Cover) { Stretch = Stretch.UniformToFill };
             RestCover.Visibility = Show(song.Cover != null);
-            _songGlow = Glow(song.Cover == null ? Color.FromRgb(0x3E, 0x40, 0x52) : CoverColor.Of(song.Cover));
+            var appear = new DoubleAnimation(0, 1, Ms(450));
+            Cover.BeginAnimation(OpacityProperty, appear);
+            RestCover.BeginAnimation(OpacityProperty, appear);
+            _songColor = song.Cover == null ? NoCover : CoverColor.Of(song.Cover);
             ShowTint();
         }
         PreviousButton.IsEnabled = song.CanPrevious;
@@ -164,13 +179,15 @@ public partial class NotchWindow : Window
         if (_mode == Mode.Rest) ShowRest(); else FitTab();
     }
 
+    const float Light = 1.45f, Shade = 0.78f;
+
     /// <summary>Light in the bottom left corner, black at the top right where the notch meets the screen edge.</summary>
-    static Brush Glow(Color color) => new RadialGradientBrush
+    static RadialGradientBrush Glow(Color color) => new()
     {
         Center = new(0.05, 1.05), GradientOrigin = new(0.05, 1.05), RadiusX = 1.1, RadiusY = 1.35,
         GradientStops =
         {
-            new(Color.Multiply(color, 1.45f), 0), new(Color.Multiply(color, 0.78f), 0.5), new(Colors.Black, 1),
+            new(Color.Multiply(color, Light), 0), new(Color.Multiply(color, Shade), 0.5), new(Colors.Black, 1),
         },
     };
 
@@ -197,13 +214,24 @@ public partial class NotchWindow : Window
         if (now == LyricNow.Text && next == LyricNext.Text) return;
         LyricNow.Text = now;
         LyricNext.Text = next;
-        SlideUp(LyricNow, 24, 0.5); // from where it was waiting as the next line
+        FitLyric();
+        SlideUp(LyricNow, 26, 0.5); // from where it was waiting as the next line
         SlideUp(LyricNext, 14, 0);
+    }
+
+    /// <summary>A long line gets smaller rather than cut.</summary>
+    void FitLyric()
+    {
+        const double largest = 22, smallest = 15;
+        LyricNow.FontSize = largest;
+        LyricNow.Measure(new(double.PositiveInfinity, double.PositiveInfinity));
+        var room = LyricsPanel.ActualWidth;
+        if (room > 0 && LyricNow.DesiredSize.Width > room) LyricNow.FontSize = Math.Max(smallest, largest * room / LyricNow.DesiredSize.Width - 0.2);
     }
 
     static void SlideUp(UIElement line, double from, double opacity)
     {
-        var duration = TimeSpan.FromMilliseconds(320);
+        var duration = Ms(450);
         var move = new TranslateTransform();
         line.RenderTransform = move;
         move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(from, 0, duration) { EasingFunction = Smooth });
@@ -292,6 +320,15 @@ public partial class NotchWindow : Window
 
     static void SetButton(Button button, string glyph, string label)
     {
+        if (button.Content is string before && before != glyph)
+        {
+            var pop = new ScaleTransform();
+            button.RenderTransform = pop;
+            button.RenderTransformOrigin = new(0.5, 0.5);
+            var grow = new DoubleAnimation(0.6, 1, Ms(500)) { EasingFunction = Bouncy };
+            pop.BeginAnimation(ScaleTransform.ScaleXProperty, grow);
+            pop.BeginAnimation(ScaleTransform.ScaleYProperty, grow);
+        }
         button.Content = glyph;
         button.ToolTip = label;
         AutomationProperties.SetName(button, label);
@@ -340,14 +377,14 @@ public partial class NotchWindow : Window
         Resize(EventSize);
 
         // The logo pops, then the battery fills up to its level.
-        var pop = new DoubleAnimation(0.3, 1, TimeSpan.FromMilliseconds(550)) { EasingFunction = new BackEase { Amplitude = 0.9 } };
+        var pop = new DoubleAnimation(0.3, 1, Ms(550)) { EasingFunction = Bouncy };
         EventPop.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
         EventPop.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
         if (percent is { } level)
         {
             EventPercent.Text = $"{level} %";
             EventLevel.Background = level <= 20 ? (Brush)FindResource("Danger") : new SolidColorBrush(Color.FromRgb(0x57, 0xF2, 0x87));
-            EventLevel.BeginAnimation(WidthProperty, new DoubleAnimation(0, 33 * level / 100.0, TimeSpan.FromMilliseconds(1100))
+            EventLevel.BeginAnimation(WidthProperty, new DoubleAnimation(0, 33 * level / 100.0, Ms(1100))
                 { BeginTime = TimeSpan.FromMilliseconds(250), EasingFunction = Calm });
         }
         CloseAfter(TimeSpan.FromSeconds(4));
@@ -378,12 +415,20 @@ public partial class NotchWindow : Window
         Resize(new(560, ControlsTab.IsChecked == true
             ? 64 + 44 * new UIElement[] { VolumeRow, ScreenRow, Devices }.Count(r => r.Visibility == Visibility.Visible) + (RadioButtons.Visibility == Visibility.Visible ? 56 : 0)
             : HomeTab.IsChecked != true ? 214
-            : 146 + (Progress.Visibility == Visibility.Visible ? 30 : 0) + (LyricsPanel.Visibility == Visibility.Visible ? 62 : 0)));
+            : 146 + (Progress.Visibility == Visibility.Visible ? 30 : 0) + (LyricsPanel.Visibility == Visibility.Visible ? 72 : 0)));
     }
 
     void ShowTint()
     {
-        Tint.Background = CallTab.IsChecked == true ? CallGlow : _songGlow;
+        var color = CallTab.IsChecked == true ? CallColor : _songColor;
+        if (color != _tint)
+        {
+            _tint = color;
+            var stops = ((RadialGradientBrush)Tint.Background).GradientStops;
+            var duration = _mode == Mode.Open ? Ms(700) : TimeSpan.Zero;
+            stops[0].BeginAnimation(GradientStop.ColorProperty, new ColorAnimation(Color.Multiply(color, Light), duration));
+            stops[1].BeginAnimation(GradientStop.ColorProperty, new ColorAnimation(Color.Multiply(color, Shade), duration));
+        }
         Fade(Tint, _mode == Mode.Open);
         Fade(CallTint, _mode == Mode.Open && CallTab.IsChecked == true);
     }
@@ -410,9 +455,9 @@ public partial class NotchWindow : Window
         element.IsHitTestVisible = show;
         if (show) element.Visibility = Visibility.Visible;
         var closing = _mode == Mode.Rest; // slowly, and the panel leaves before the pill comes back
-        var fade = new DoubleAnimation(show ? 1 : 0, TimeSpan.FromMilliseconds(closing ? 300 : show ? 240 : 120));
-        if (show && closing) fade.BeginTime = TimeSpan.FromMilliseconds(300);
-        fade.Completed += (_, _) => { if (!element.IsHitTestVisible) element.Visibility = Visibility.Collapsed; };
+        var fade = new DoubleAnimation(show ? 1 : 0, Ms(closing ? 300 : show ? 240 : 120));
+        if (show && closing) fade.BeginTime = Ms(300);
+        fade.Completed += (_, _) => { if (!element.IsHitTestVisible) element.Visibility = Visibility.Hidden; }; // not collapsed: its layout stays ready to open
         element.BeginAnimation(OpacityProperty, fade);
     }
 
@@ -541,8 +586,8 @@ public partial class NotchWindow : Window
     {
         if (size == _size) return;
         _size = size;
-        var ease = _mode == Mode.Rest ? Calm : Spring;
-        var duration = TimeSpan.FromMilliseconds(_mode == Mode.Rest ? 600 : 400);
+        var ease = _mode == Mode.Rest ? Calm : Soft;
+        var duration = Ms(_mode == Mode.Rest ? 600 : 650);
         Shell.BeginAnimation(WidthProperty, new DoubleAnimation(size.Width, duration) { EasingFunction = ease });
         Shell.BeginAnimation(HeightProperty, new DoubleAnimation(size.Height, duration) { EasingFunction = ease });
     }
@@ -557,6 +602,7 @@ public partial class NotchWindow : Window
     void OnTabChecked(object sender, RoutedEventArgs e)
     {
         if (ClipboardPanel == null) return; // raised while the XAML is still loading
+        MoveTabPill();
         HomePanel.Visibility = LyricsButton.Visibility = Show(HomeTab.IsChecked == true);
         CallPanel.Visibility = Show(CallTab.IsChecked == true);
         ShowTint();
@@ -568,7 +614,7 @@ public partial class NotchWindow : Window
         ShowControls();
         FitTab();
         foreach (var panel in new UIElement[] { HomePanel, CallPanel, FilesPanel, ClipboardPanel, ControlsPanel })
-            if (panel.IsVisible) panel.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200)));
+            if (panel.IsVisible) panel.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, Ms(200)));
     }
 
     /// <summary>Follows what changes elsewhere: keyboard keys, Windows' own quick settings.</summary>
@@ -657,6 +703,14 @@ public partial class NotchWindow : Window
     async void OnWifi(object sender, RoutedEventArgs e) { await _radios.ToggleAsync(RadioKind.WiFi); ShowControls(); }
     async void OnBluetooth(object sender, RoutedEventArgs e) { await _radios.ToggleAsync(RadioKind.Bluetooth); ShowControls(); }
     async void OnAirplane(object sender, RoutedEventArgs e) { await _radios.ToggleAirplaneAsync(); ShowControls(); }
+
+    void MoveTabPill()
+    {
+        var index = Tabs.Children.Cast<RadioButton>().TakeWhile(tab => tab.IsChecked != true).Count();
+        const int step = 46; // a tab and its margin
+        TabPill.RenderTransform.BeginAnimation(TranslateTransform.XProperty,
+            new DoubleAnimation(index * step, _mode == Mode.Open ? Ms(500) : TimeSpan.Zero) { EasingFunction = Soft });
+    }
 
     void ShowCopies()
     {

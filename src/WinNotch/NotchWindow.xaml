@@ -5,9 +5,12 @@
         Title="WinNotch" Width="680" Height="280" Top="0"
         WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" ShowActivated="False"
-        FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" Foreground="#F2F2F2"
-        TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
+        FontFamily="/WinNotch;component/Fonts/#Figtree, Segoe UI Variable Text, Segoe UI" FontSize="13.5" Foreground="#F2F2F2"
+        UseLayoutRounding="True">
   <Window.Resources>
+    <!-- For the words of the music only: titles and lyrics -->
+    <FontFamily x:Key="Words">/WinNotch;component/Fonts/#Bricolage Grotesque, Segoe UI Variable Display, Segoe UI</FontFamily>
+
     <!-- Translucent whites, so that everything takes the color of the background -->
     <SolidColorBrush x:Key="Muted" Color="#B3FFFFFF" />
     <SolidColorBrush x:Key="Tile" Color="#1FFFFFFF" />
@@ -42,12 +45,19 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="Bd" Background="Transparent" CornerRadius="21">
+            <Grid Background="Transparent" RenderTransformOrigin="0.5,0.5">
+              <Grid.RenderTransform><ScaleTransform x:Name="Press" /></Grid.RenderTransform>
+              <Border x:Name="Hover" Background="{StaticResource Tile}" Opacity="0" CornerRadius="21" />
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </Border>
+            </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Bd" Property="Background" Value="{StaticResource Tile}" />
+                <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.14" /></Storyboard></BeginStoryboard></Trigger.EnterActions>
+                <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.22" /></Storyboard></BeginStoryboard></Trigger.ExitActions>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Press" Storyboard.TargetProperty="ScaleX" To="0.84" Duration="0:0:0.09" /><DoubleAnimation Storyboard.TargetName="Press" Storyboard.TargetProperty="ScaleY" To="0.84" Duration="0:0:0.09" /></Storyboard></BeginStoryboard></Trigger.EnterActions>
+                <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Press" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.32"><DoubleAnimation.EasingFunction><BackEase Amplitude="1.2" /></DoubleAnimation.EasingFunction></DoubleAnimation><DoubleAnimation Storyboard.TargetName="Press" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.32"><DoubleAnimation.EasingFunction><BackEase Amplitude="1.2" /></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard></Trigger.ExitActions>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
                 <Setter Property="Opacity" Value="0.35" />
@@ -97,14 +107,20 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Grid>
+            <Grid RenderTransformOrigin="0.5,0.5">
+              <Grid.RenderTransform><ScaleTransform x:Name="Press" /></Grid.RenderTransform>
               <Border Background="{TemplateBinding Background}" CornerRadius="23" />
               <Border x:Name="Hover" Background="White" Opacity="0" CornerRadius="23" />
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Hover" Property="Opacity" Value="0.14" />
+                <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0.14" Duration="0:0:0.14" /></Storyboard></BeginStoryboard></Trigger.EnterActions>
+                <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.22" /></Storyboard></BeginStoryboard></Trigger.ExitActions>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Press" Storyboard.TargetProperty="ScaleX" To="0.96" Duration="0:0:0.09" /><DoubleAnimation Storyboard.TargetName="Press" Storyboard.TargetProperty="ScaleY" To="0.96" Duration="0:0:0.09" /></Storyboard></BeginStoryboard></Trigger.EnterActions>
+                <Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Press" Storyboard.TargetProperty="ScaleX" To="1" Duration="0:0:0.32"><DoubleAnimation.EasingFunction><BackEase Amplitude="1.2" /></DoubleAnimation.EasingFunction></DoubleAnimation><DoubleAnimation Storyboard.TargetName="Press" Storyboard.TargetProperty="ScaleY" To="1" Duration="0:0:0.32"><DoubleAnimation.EasingFunction><BackEase Amplitude="1.2" /></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard></Trigger.ExitActions>
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -155,7 +171,6 @@
                 <Setter Property="Foreground" Value="White" />
               </Trigger>
               <Trigger Property="IsChecked" Value="True">
-                <Setter TargetName="Bd" Property="Background" Value="{StaticResource TileHover}" />
                 <Setter Property="Foreground" Value="White" />
               </Trigger>
             </ControlTemplate.Triggers>
@@ -241,8 +256,8 @@
       </ContextMenu>
     </Border.ContextMenu>
     <Grid ClipToBounds="True" UseLayoutRounding="True">
-      <Border x:Name="Tint" IsHitTestVisible="False" Opacity="0" Visibility="Collapsed" />
-      <Border x:Name="CallTint" IsHitTestVisible="False" Opacity="0" Visibility="Collapsed">
+      <Border x:Name="Tint" IsHitTestVisible="False" Opacity="0" Visibility="Hidden" />
+      <Border x:Name="CallTint" IsHitTestVisible="False" Opacity="0" Visibility="Hidden">
         <Border.Background>
           <RadialGradientBrush Center="1,1.05" GradientOrigin="1,1.05" RadiusX="0.75" RadiusY="1.1">
             <GradientStop Color="#2F9F62" />
@@ -250,7 +265,7 @@
           </RadialGradientBrush>
         </Border.Background>
       </Border>
-      <Grid x:Name="RestView" Height="30" HorizontalAlignment="Center" VerticalAlignment="Top" IsHitTestVisible="False" Opacity="0" Visibility="Collapsed">
+      <Grid x:Name="RestView" Height="30" HorizontalAlignment="Center" VerticalAlignment="Top" IsHitTestVisible="False" Opacity="0" Visibility="Hidden">
         <DockPanel x:Name="RestSong" Margin="10,0,0,0" MinWidth="170">
           <Border x:Name="RestCover" Width="20" Height="20" CornerRadius="6" VerticalAlignment="Center" />
           <Button x:Name="RestPlay" DockPanel.Dock="Right" Style="{StaticResource EqualizerButton}" Click="OnPlay">
@@ -262,8 +277,8 @@
               <Border Style="{StaticResource EqualizerBar}" />
             </StackPanel>
           </Button>
-          <TextBlock x:Name="RestTitle" FontSize="13" FontWeight="SemiBold" MaxWidth="300" Margin="10,0,0,0"
-                     HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+          <TextBlock MaxWidth="320" Margin="10,0,0,0" HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+            ><Run x:Name="RestTitle" FontFamily="{StaticResource Words}" FontSize="14.5" FontWeight="SemiBold" /><Run x:Name="RestArtist" Foreground="{StaticResource Muted}" /></TextBlock>
         </DockPanel>
         <DockPanel x:Name="RestCall" Margin="12,0,14,0" Width="154">
           <Grid x:Name="RestLive" Width="20" Height="20">
@@ -271,11 +286,11 @@
             <Ellipse Fill="#3BC47A" Width="11" Height="11" />
           </Grid>
           <TextBlock x:Name="RestMuted" Style="{StaticResource Glyph}" Text="&#xF781;" FontSize="15" Foreground="{StaticResource Danger}" />
-          <TextBlock x:Name="RestClock" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+          <TextBlock x:Name="RestClock" Typography.NumeralAlignment="Tabular" FontSize="14" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
         </DockPanel>
       </Grid>
 
-      <Grid x:Name="ToastView" Width="420" Height="72" IsHitTestVisible="False" Opacity="0" Visibility="Collapsed" Cursor="Hand"
+      <Grid x:Name="ToastView" Width="420" Height="72" IsHitTestVisible="False" Opacity="0" Visibility="Hidden" Cursor="Hand"
             MouseLeftButtonUp="OnToastClick" ToolTip="Ouvrir dans Discord">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto" />
@@ -293,7 +308,7 @@
           </Border>
         </Grid>
         <StackPanel Grid.Column="1" VerticalAlignment="Center">
-          <TextBlock x:Name="ToastTitle" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+          <TextBlock x:Name="ToastTitle" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
           <TextBlock x:Name="ToastBody" LineHeight="17" MaxHeight="34" TextWrapping="Wrap"
                      TextTrimming="CharacterEllipsis" Foreground="#E0FFFFFF" />
         </StackPanel>
@@ -301,7 +316,7 @@
       </Grid>
 
       <!-- Something was plugged in or connected -->
-      <Grid x:Name="EventView" Width="340" Height="64" IsHitTestVisible="False" Opacity="0" Visibility="Collapsed">
+      <Grid x:Name="EventView" Width="340" Height="64" IsHitTestVisible="False" Opacity="0" Visibility="Hidden">
         <Border x:Name="EventTint" />
         <DockPanel Margin="16,0,20,0">
           <Border Width="40" Height="40" CornerRadius="20" Background="{StaticResource TileHover}" RenderTransformOrigin="0.5,0.5">
@@ -309,25 +324,29 @@
             <TextBlock x:Name="EventGlyph" Style="{StaticResource Glyph}" FontSize="20" />
           </Border>
           <StackPanel x:Name="EventBattery" DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-            <TextBlock x:Name="EventPercent" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0" />
+            <TextBlock x:Name="EventPercent" Typography.NumeralAlignment="Tabular" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0" />
             <Border Width="40" Height="20" CornerRadius="6" BorderBrush="#99FFFFFF" BorderThickness="1.5" Padding="2">
               <Border x:Name="EventLevel" HorizontalAlignment="Left" CornerRadius="3" />
             </Border>
             <Border Width="2.5" Height="8" CornerRadius="0,1.5,1.5,0" Background="#99FFFFFF" Margin="1,0,0,0" />
           </StackPanel>
           <StackPanel VerticalAlignment="Center" Margin="13,0,0,0">
-            <TextBlock x:Name="EventTitle" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-            <TextBlock x:Name="EventDetail" FontSize="12" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="EventTitle" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="EventDetail" FontSize="12.5" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
           </StackPanel>
         </DockPanel>
       </Grid>
 
-      <Grid x:Name="OpenView" Width="560" VerticalAlignment="Top" IsHitTestVisible="False" Opacity="0" Visibility="Collapsed">
+      <Grid x:Name="OpenView" Width="560" VerticalAlignment="Top" IsHitTestVisible="False" Opacity="0" Visibility="Hidden">
         <Grid.RowDefinitions>
           <RowDefinition Height="50" />
           <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <StackPanel Orientation="Horizontal" Margin="18,10,18,10">
+        <!-- Slides under the tab in use -->
+        <Border x:Name="TabPill" Width="42" Height="30" CornerRadius="15" Background="{StaticResource TileHover}" HorizontalAlignment="Left" Margin="18,0,0,0">
+          <Border.RenderTransform><TranslateTransform /></Border.RenderTransform>
+        </Border>
+        <StackPanel x:Name="Tabs" Orientation="Horizontal" Margin="18,10,18,10">
           <RadioButton x:Name="CallTab" Style="{StaticResource TabButton}" Content="&#xE717;" Checked="OnTabChecked"
                        ToolTip="Appel Discord" AutomationProperties.Name="Appel Discord" />
           <RadioButton x:Name="HomeTab" Style="{StaticResource TabButton}" Content="&#xEC4F;" IsChecked="True" Checked="OnTabChecked"
@@ -342,7 +361,7 @@
         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,20,0">
           <StackPanel x:Name="BatteryNow" Orientation="Horizontal" Margin="0,0,14,0" Visibility="Collapsed">
             <TextBlock x:Name="BatteryGlyph" Style="{StaticResource Glyph}" FontSize="20" />
-            <TextBlock x:Name="BatteryText" FontWeight="SemiBold" Margin="6,0,0,0" VerticalAlignment="Center" />
+            <TextBlock x:Name="BatteryText" Typography.NumeralAlignment="Tabular" FontWeight="SemiBold" Margin="6,0,0,0" VerticalAlignment="Center" />
           </StackPanel>
           <ToggleButton x:Name="LyricsButton" Style="{StaticResource SwitchButton}" Content="Paroles" Click="OnLyrics"
                         ToolTip="Cherche les paroles sur lrclib.net, qui reçoit le titre et l'artiste" />
@@ -360,12 +379,13 @@
             <Border Width="74" Height="74" CornerRadius="16" Background="{StaticResource Tile}">
               <Grid>
                 <TextBlock Style="{StaticResource Glyph}" Text="&#xEC4F;" FontSize="28" Foreground="{StaticResource Muted}" />
+                <Border x:Name="CoverBefore" CornerRadius="16" />
                 <Border x:Name="Cover" CornerRadius="16" />
               </Grid>
             </Border>
             <StackPanel Grid.Column="1" Margin="18,0,12,0" VerticalAlignment="Center">
-              <TextBlock x:Name="SongTitle" FontSize="19" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-              <TextBlock x:Name="SongArtist" FontSize="15" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0" />
+              <TextBlock x:Name="SongTitle" FontFamily="{StaticResource Words}" FontSize="22" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+              <TextBlock x:Name="SongArtist" FontSize="14.5" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" />
             </StackPanel>
             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
               <Button x:Name="PreviousButton" Style="{StaticResource IconButton}" Content="&#xF8AC;" Click="OnPrevious"
@@ -381,21 +401,25 @@
               <ColumnDefinition />
               <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <TextBlock x:Name="Elapsed" Foreground="{StaticResource Muted}" />
+            <TextBlock x:Name="Elapsed" Typography.NumeralAlignment="Tabular" Foreground="{StaticResource Muted}" />
             <!-- Taller than the visible bar, to be easy to grab -->
             <Grid x:Name="Track" Grid.Column="1" Margin="12,0" Background="Transparent" AutomationProperties.Name="Position dans le morceau"
                   MouseLeftButtonDown="OnSeekStart" MouseMove="OnSeekMove" MouseLeftButtonUp="OnSeekEnd" LostMouseCapture="OnSeekLost">
-              <Border Height="5" CornerRadius="2.5" Margin="0,2,0,0" Background="#40FFFFFF" />
-              <Border x:Name="Played" Height="5" HorizontalAlignment="Left" Width="0" CornerRadius="2.5" Margin="0,2,0,0" Background="White" />
-              <Ellipse x:Name="Knob" Width="13" Height="13" Fill="White" HorizontalAlignment="Left" Margin="0,2,0,0" Visibility="Hidden">
+              <Grid.Triggers>
+                <EventTrigger RoutedEvent="MouseEnter"><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Remaining" Storyboard.TargetProperty="Height" To="8" Duration="0:0:0.18" /><DoubleAnimation Storyboard.TargetName="Played" Storyboard.TargetProperty="Height" To="8" Duration="0:0:0.18" /></Storyboard></BeginStoryboard></EventTrigger>
+                <EventTrigger RoutedEvent="MouseLeave"><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Remaining" Storyboard.TargetProperty="Height" To="5" Duration="0:0:0.26" /><DoubleAnimation Storyboard.TargetName="Played" Storyboard.TargetProperty="Height" To="5" Duration="0:0:0.26" /></Storyboard></BeginStoryboard></EventTrigger>
+              </Grid.Triggers>
+              <Border x:Name="Remaining" Height="5" CornerRadius="4" Margin="0,2,0,0" Background="#40FFFFFF" />
+              <Border x:Name="Played" Height="5" HorizontalAlignment="Left" Width="0" CornerRadius="4" Margin="0,2,0,0" Background="White" />
+              <Ellipse x:Name="Knob" Width="15" Height="15" Fill="White" HorizontalAlignment="Left" Margin="0,2,0,0" Visibility="Hidden">
                 <Ellipse.RenderTransform><TranslateTransform /></Ellipse.RenderTransform>
               </Ellipse>
             </Grid>
-            <TextBlock x:Name="Total" Grid.Column="2" Foreground="{StaticResource Muted}" />
+            <TextBlock x:Name="Total" Typography.NumeralAlignment="Tabular" Grid.Column="2" Foreground="{StaticResource Muted}" />
           </Grid>
-          <StackPanel x:Name="LyricsPanel" Margin="4,12,4,0">
-            <TextBlock x:Name="LyricNow" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-            <TextBlock x:Name="LyricNext" FontSize="15" Foreground="#80FFFFFF" TextTrimming="CharacterEllipsis" Margin="0,3,0,0" />
+          <StackPanel x:Name="LyricsPanel" Margin="4,15,4,0">
+            <Grid Height="28"><TextBlock x:Name="LyricNow" FontFamily="{StaticResource Words}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" /></Grid>
+            <TextBlock x:Name="LyricNext" FontFamily="{StaticResource Words}" FontWeight="SemiBold" FontSize="16" Foreground="#80FFFFFF" TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
           </StackPanel>
         </StackPanel>
 
@@ -471,13 +495,13 @@
           </UniformGrid>
           <DockPanel x:Name="VolumeRow" Height="44" Margin="5,0">
             <Button x:Name="MuteButton" Style="{StaticResource IconButton}" Margin="0,0,8,0" Click="OnMute" />
-            <TextBlock DockPanel.Dock="Right" Width="44" TextAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource Muted}"
+            <TextBlock DockPanel.Dock="Right" Typography.NumeralAlignment="Tabular" Width="46" TextAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource Muted}"
                        Text="{Binding Value, ElementName=VolumeSlider, StringFormat={}{0:0} %}" />
             <Slider x:Name="VolumeSlider" Style="{StaticResource LevelSlider}" AutomationProperties.Name="Volume" ValueChanged="OnVolume" />
           </DockPanel>
           <DockPanel x:Name="ScreenRow" Visibility="Collapsed" Height="44" Margin="5,0">
             <TextBlock Style="{StaticResource Glyph}" Text="&#xE706;" FontSize="19" Width="42" Margin="0,0,8,0" TextAlignment="Center" />
-            <TextBlock DockPanel.Dock="Right" Width="44" TextAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource Muted}"
+            <TextBlock DockPanel.Dock="Right" Typography.NumeralAlignment="Tabular" Width="46" TextAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource Muted}"
                        Text="{Binding Value, ElementName=ScreenSlider, StringFormat={}{0:0} %}" />
             <Slider x:Name="ScreenSlider" Style="{StaticResource LevelSlider}" AutomationProperties.Name="Luminosité de l'écran" ValueChanged="OnScreen" />
           </DockPanel>

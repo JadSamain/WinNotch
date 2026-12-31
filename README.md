@@ -30,6 +30,8 @@ Molette vers le haut sur le notch : il se réduit à un trait. Molette vers le b
 
 Ouvre le notch, « Connecter Discord », puis accepte dans Discord. À faire une seule fois.
 
+Discord réserve le contrôle des appels au propriétaire de l'application et aux testeurs qu'il invite (portail développeur, « App Testers »). Pour tous les autres, la connexion est refusée : le reste du notch fonctionne normalement.
+
 Pour utiliser une autre application Discord : sur https://discord.com/developers/applications, crée-la, ajoute la redirection `http://localhost` et active « Public Client » dans OAuth2, puis remplace `DiscordClientId` dans `src/WinNotch/App.xaml.cs`.
 
 ## Paroles
@@ -48,3 +50,7 @@ dotnet publish src/WinNotch -c Release -r win-x64 --self-contained false -o publ
 ```
 
 Quitte le notch avant de publier : Windows verrouille l'exe en cours d'exécution.
+
+## Polices
+
+[Bricolage Grotesque](https://github.com/ateliertriay/bricolage) et [Figtree](https://github.com/erikdkennedy/figtree), sous licence SIL Open Font License (textes dans `src/WinNotch/Fonts`).
