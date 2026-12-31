@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -25,6 +26,20 @@ static class Native
 
     [DllImport("user32.dll")]
     public static extern bool SetForegroundWindow(IntPtr hwnd);
+
+    [DllImport("user32.dll")]
+    static extern IntPtr GetForegroundWindow();
+
+    [DllImport("user32.dll")]
+    static extern uint GetWindowThreadProcessId(IntPtr hwnd, out int processId);
+
+    /// <summary>Process name of the app in front, empty when it cannot be known.</summary>
+    public static string FrontApp()
+    {
+        GetWindowThreadProcessId(GetForegroundWindow(), out var id);
+        try { using var process = Process.GetProcessById(id); return process.ProcessName; }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException) { return ""; } // just closed
+    }
 
     public static void MakeNonActivating(IntPtr hwnd) =>
         SetWindowLongPtr(hwnd, GWL_EXSTYLE,

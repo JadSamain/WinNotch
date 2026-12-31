@@ -14,6 +14,13 @@ public class MediaStateTests
     [InlineData("Titre", "Titre")]
     public void Missing_title_uses_fallback(string? title, string shown) => Assert.Equal(shown, MediaState.TitleOr(title));
 
+    [Theory]
+    [InlineData("Artiste — Album - Single", "Artiste")] // Apple Music
+    [InlineData("Artiste", "Artiste")]
+    [InlineData(null, "")]
+    public void Album_glued_to_the_artist_is_dropped(string? artist, string shown) =>
+        Assert.Equal(shown, MediaState.ArtistOf(artist));
+
     [Fact]
     public void Empty_state_disables_every_button()
     {

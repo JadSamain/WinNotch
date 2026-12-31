@@ -22,6 +22,9 @@ public record MediaState(string Title, string Artist, bool IsPlaying,
 
     public static string TitleOr(string? title) => string.IsNullOrWhiteSpace(title) ? "Lecture en cours" : title;
 
+    /// <summary>Apple Music sends "artist — album" as the artist.</summary>
+    public static string ArtistOf(string? artist) => (artist ?? "").Split(" — ")[0];
+
     /// <summary>Players report their position only now and then: work out where it is at this moment.</summary>
     public TimeSpan PositionAt(DateTimeOffset now)
     {
@@ -30,11 +33,13 @@ public record MediaState(string Title, string Artist, bool IsPlaying,
     }
 }
 
-/// <summary>Follows the media session Windows considers current. Create and start it on the UI thread.</summary>
+/// <summary>Follows the player started last. Create and start it on the UI thread.</summary>
 public class MediaService
 {
     readonly Dispatcher _ui = Dispatcher.CurrentDispatcher;
     SessionManager? _manager;
+    readonly PlayerPicker _picker = new();
+    IReadOnlyList<Session> _sessions = Array.Empty<Session>();
     Session? _session;
     MediaState _state = MediaState.Empty;
     int _refresh;
@@ -44,8 +49,8 @@ public class MediaService
     public async Task StartAsync()
     {
         _manager = await SessionManager.RequestAsync();
-        _manager.CurrentSessionChanged += (_, _) => _ui.InvokeAsync(Attach);
-        Attach();
+        _manager.SessionsChanged += (_, _) => _ui.InvokeAsync(ListSessions);
+        ListSessions();
     }
 
     // The player can vanish between the click and the call: nothing to do then.
@@ -59,26 +64,44 @@ public class MediaService
         try { await action(session); } catch (Exception) { Refresh(); }
     }
 
-    void Attach()
+    void ListSessions()
     {
-        if (_session != null)
+        foreach (var session in _sessions) session.PlaybackInfoChanged -= OnPlayback;
+        _sessions = _manager!.GetSessions();
+        foreach (var session in _sessions) session.PlaybackInfoChanged += OnPlayback;
+        Follow();
+    }
+
+    void Follow()
+    {
+        var players = _sessions.Select(s => (Session: s, App: s.SourceAppUserModelId, Playing: IsPlaying(s))).ToArray();
+        var app = _picker.Pick(players.Select(p => (p.App, p.Playing)).ToArray(), _manager!.GetCurrentSession()?.SourceAppUserModelId);
+        var chosen = players.Where(p => p.App == app).OrderByDescending(p => p.Playing).FirstOrDefault().Session;
+        if (chosen != _session)
         {
-            _session.MediaPropertiesChanged -= OnProperties;
-            _session.PlaybackInfoChanged -= OnPlayback;
-            _session.TimelinePropertiesChanged -= OnTimeline;
-        }
-        _session = _manager!.GetCurrentSession();
-        if (_session != null)
-        {
-            _session.MediaPropertiesChanged += OnProperties;
-            _session.PlaybackInfoChanged += OnPlayback;
-            _session.TimelinePropertiesChanged += OnTimeline;
+            if (_session != null)
+            {
+                _session.MediaPropertiesChanged -= OnProperties;
+                _session.TimelinePropertiesChanged -= OnTimeline;
+            }
+            _session = chosen;
+            if (_session != null)
+            {
+                _session.MediaPropertiesChanged += OnProperties;
+                _session.TimelinePropertiesChanged += OnTimeline;
+            }
         }
         Refresh();
     }
 
+    static bool IsPlaying(Session session)
+    {
+        try { return session.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing; }
+        catch (Exception) { return false; } // the player is closing
+    }
+
     void OnProperties(Session s, MediaPropertiesChangedEventArgs e) => _ui.InvokeAsync(Refresh);
-    void OnPlayback(Session s, PlaybackInfoChangedEventArgs e) => _ui.InvokeAsync(Refresh);
+    void OnPlayback(Session s, PlaybackInfoChangedEventArgs e) => _ui.InvokeAsync(Follow);
 
     void OnTimeline(Session s, TimelinePropertiesChangedEventArgs e) => _ui.InvokeAsync(() =>
     {
@@ -110,7 +133,7 @@ public class MediaService
                 var info = session.GetPlaybackInfo();
                 var media = await session.TryGetMediaPropertiesAsync();
                 var can = info.Controls;
-                state = new MediaState(MediaState.TitleOr(media.Title), media.Artist ?? "",
+                state = new MediaState(MediaState.TitleOr(media.Title), MediaState.ArtistOf(media.Artist),
                     info.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing,
                     can.IsPreviousEnabled,
                     can.IsPlayPauseToggleEnabled || can.IsPlayEnabled || can.IsPauseEnabled,

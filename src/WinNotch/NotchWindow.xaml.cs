@@ -98,7 +98,8 @@ public partial class NotchWindow : Window
     }
 
     /// <summary>2 = full-screen app, 3 = full-screen Direct3D game (QUERY_USER_NOTIFICATION_STATE).</summary>
-    public static bool ShouldHide(int userState) => userState is 2 or 3;
+    public static bool ShouldHide(int userState, Func<string> frontApp) =>
+        userState == 3 || userState == 2 && frontApp() != "Discord"; // full-screen Discord still needs its call controls
 
     public void Expand(NotchTab tab)
     {
@@ -398,7 +399,7 @@ public partial class NotchWindow : Window
     {
         Left = (SystemParameters.PrimaryScreenWidth - Width) / 2;
         Top = 0;
-        Visibility = ShouldHide(Native.QueryUserState()) ? Visibility.Hidden : Visibility.Visible;
+        Visibility = ShouldHide(Native.QueryUserState(), Native.FrontApp) ? Visibility.Hidden : Visibility.Visible;
     }
 
     void OnTabChecked(object sender, RoutedEventArgs e)
