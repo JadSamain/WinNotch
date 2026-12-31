@@ -17,17 +17,17 @@ jobs:
         shell: bash
     env:
       # Shipped inside the exe, so it must be a version that still gets security fixes.
-      FRAMEWORK: net10.0-windows10.0.19041.0
+      ReleaseFramework: net10.0-windows10.0.19041.0
       TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
-      - run: dotnet test tests/WinNotch.Tests -p:TargetFramework=$FRAMEWORK
+      - run: dotnet test tests/WinNotch.Tests
       - run: >
           dotnet publish src/WinNotch -c Release -r win-x64 --self-contained -o WinNotch
-          -p:TargetFramework=$FRAMEWORK -p:Version=${TAG#v} -p:DebugType=none
+          -p:Version=${TAG#v} -p:DebugType=none
           -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
       - run: 7z a WinNotch-$TAG.zip WinNotch
       - uses: actions/upload-artifact@v4
