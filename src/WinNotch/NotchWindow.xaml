@@ -164,6 +164,47 @@
       </Setter>
     </Style>
 
+    <!-- Percentage that follows the mouse from anywhere on the bar -->
+    <Style x:Key="LevelSlider" TargetType="Slider">
+      <Setter Property="Maximum" Value="100" />
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="Cursor" Value="Hand" />
+      <EventSetter Event="PreviewMouseLeftButtonDown" Handler="OnLevelDown" />
+      <EventSetter Event="PreviewMouseMove" Handler="OnLevelMove" />
+      <EventSetter Event="PreviewMouseLeftButtonUp" Handler="OnLevelUp" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Slider">
+            <Grid Background="Transparent">
+              <Track x:Name="PART_Track" VerticalAlignment="Center">
+                <Track.IncreaseRepeatButton>
+                  <RepeatButton Focusable="False" IsHitTestVisible="False">
+                    <RepeatButton.Template>
+                      <ControlTemplate TargetType="RepeatButton"><Border Height="6" CornerRadius="3" Margin="-4,0,0,0" Background="#40FFFFFF" /></ControlTemplate>
+                    </RepeatButton.Template>
+                  </RepeatButton>
+                </Track.IncreaseRepeatButton>
+                <Track.DecreaseRepeatButton>
+                  <RepeatButton Focusable="False" IsHitTestVisible="False">
+                    <RepeatButton.Template>
+                      <ControlTemplate TargetType="RepeatButton"><Border Height="6" CornerRadius="3" Margin="0,0,-4,0" Background="White" /></ControlTemplate>
+                    </RepeatButton.Template>
+                  </RepeatButton>
+                </Track.DecreaseRepeatButton>
+                <Track.Thumb>
+                  <Thumb Width="16" Height="16" Focusable="False">
+                    <Thumb.Template>
+                      <ControlTemplate TargetType="Thumb"><Ellipse Fill="White" /></ControlTemplate>
+                    </Thumb.Template>
+                  </Thumb>
+                </Track.Thumb>
+              </Track>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
     <!-- White when on, like the "Lyrics" switch -->
     <Style x:Key="SwitchButton" TargetType="ToggleButton">
       <Setter Property="Focusable" Value="False" />
@@ -273,6 +314,8 @@
                        ToolTip="Captures et presse-papiers" AutomationProperties.Name="Captures et presse-papiers" />
           <RadioButton x:Name="FilesTab" Style="{StaticResource TabButton}" Content="&#xE8B7;" Checked="OnTabChecked"
                        ToolTip="Fichiers" AutomationProperties.Name="Fichiers" />
+          <RadioButton x:Name="ControlsTab" Style="{StaticResource TabButton}" Content="&#xE9E9;" Checked="OnTabChecked"
+                       ToolTip="Contrôles" AutomationProperties.Name="Contrôles" />
         </StackPanel>
         <ToggleButton x:Name="LyricsButton" Style="{StaticResource SwitchButton}" Content="Paroles" HorizontalAlignment="Right"
                       VerticalAlignment="Center" Margin="0,0,20,0" Click="OnLyrics"
@@ -378,6 +421,40 @@
             </Button>
           </UniformGrid>
         </Grid>
+        <StackPanel x:Name="ControlsPanel" Grid.Row="1" Margin="17,0,17,0" Visibility="Collapsed">
+          <UniformGrid x:Name="RadioButtons" Rows="1" Margin="0,2,0,8" Visibility="Collapsed">
+            <Button x:Name="WifiButton" Style="{StaticResource PillButton}" Click="OnWifi">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Style="{StaticResource Glyph}" Text="&#xE701;" />
+                <TextBlock Text="Wi-Fi" Margin="9,0,0,0" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="BluetoothButton" Style="{StaticResource PillButton}" Click="OnBluetooth">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Style="{StaticResource Glyph}" Text="&#xE702;" />
+                <TextBlock Text="Bluetooth" Margin="9,0,0,0" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="AirplaneButton" Style="{StaticResource PillButton}" Click="OnAirplane">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Style="{StaticResource Glyph}" Text="&#xE709;" />
+                <TextBlock Text="Mode avion" Margin="9,0,0,0" />
+              </StackPanel>
+            </Button>
+          </UniformGrid>
+          <DockPanel x:Name="VolumeRow" Height="44" Margin="5,0">
+            <Button x:Name="MuteButton" Style="{StaticResource IconButton}" Margin="0,0,8,0" Click="OnMute" />
+            <TextBlock DockPanel.Dock="Right" Width="44" TextAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource Muted}"
+                       Text="{Binding Value, ElementName=VolumeSlider, StringFormat={}{0:0} %}" />
+            <Slider x:Name="VolumeSlider" Style="{StaticResource LevelSlider}" AutomationProperties.Name="Volume" ValueChanged="OnVolume" />
+          </DockPanel>
+          <DockPanel x:Name="ScreenRow" Visibility="Collapsed" Height="44" Margin="5,0">
+            <TextBlock Style="{StaticResource Glyph}" Text="&#xE706;" FontSize="19" Width="42" Margin="0,0,8,0" TextAlignment="Center" />
+            <TextBlock DockPanel.Dock="Right" Width="44" TextAlignment="Right" VerticalAlignment="Center" Foreground="{StaticResource Muted}"
+                       Text="{Binding Value, ElementName=ScreenSlider, StringFormat={}{0:0} %}" />
+            <Slider x:Name="ScreenSlider" Style="{StaticResource LevelSlider}" AutomationProperties.Name="Luminosité de l'écran" ValueChanged="OnScreen" />
+          </DockPanel>
+        </StackPanel>
         <Grid x:Name="FilesPanel" Grid.Row="1" Height="150" Margin="18,2,18,0" Visibility="Collapsed">
           <TextBlock x:Name="PinsWarning" FontSize="12" Foreground="{StaticResource Muted}" HorizontalAlignment="Center" VerticalAlignment="Bottom" />
           <TextBlock x:Name="NoPins" Text="Dépose ici un fichier ou un dossier pour l'épingler." Foreground="{StaticResource Muted}"

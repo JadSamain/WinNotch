@@ -11,10 +11,11 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
+using Windows.Devices.Radios;
 
 namespace WinNotch;
 
-public enum NotchTab { Home, Call, Files, Clipboard }
+public enum NotchTab { Home, Call, Files, Clipboard, Controls }
 
 record MemberView(string Name, Brush? Avatar, bool Speaking, string More = "")
 {
@@ -58,6 +59,10 @@ public partial class NotchWindow : Window
     bool _wasInCall;
     TimeSpan? _seeking; // where the bar is being dragged
     Size _size;
+    readonly Radios _radios = new();
+    bool _reading; // the sliders are showing a value, not changing it
+    int? _brightness; // still to be sent to the screen
+    bool _sendingBrightness;
     static readonly TimeSpan LyricsLead = TimeSpan.FromSeconds(0.35); // the time to slide in, and to start reading
     Brush? _songGlow;
     static readonly Brush CallGlow = Glow(Color.FromRgb(0x4E, 0x52, 0xB8));
@@ -90,7 +95,7 @@ public partial class NotchWindow : Window
         Shell.MouseEnter += (_, _) => { _close.Stop(); if (_mode == Mode.Rest) ShowRest(); };
         Shell.MouseLeave += (_, _) => CloseAfter(TimeSpan.FromMilliseconds(300));
         _close.Tick += (_, _) => TryClose();
-        _tick.Tick += (_, _) => FollowScreen();
+        _tick.Tick += (_, _) => { FollowScreen(); ShowControls(); };
         var hwnd = new WindowInteropHelper(this).EnsureHandle();
         Native.MakeNonActivating(hwnd);
         _clipboard = new ClipboardWatcher(hwnd, _copies);
@@ -111,7 +116,8 @@ public partial class NotchWindow : Window
 
     public void Expand(NotchTab tab)
     {
-        (tab switch { NotchTab.Call => CallTab, NotchTab.Files => FilesTab, NotchTab.Clipboard => ClipboardTab, _ => HomeTab }).IsChecked = true;
+        (tab switch { NotchTab.Call => CallTab, NotchTab.Files => FilesTab, NotchTab.Clipboard => ClipboardTab,
+            NotchTab.Controls => ControlsTab, _ => HomeTab }).IsChecked = true;
         ShowOpen();
     }
 
@@ -311,7 +317,9 @@ public partial class NotchWindow : Window
     void FitTab()
     {
         if (_mode != Mode.Open) return;
-        Resize(new(560, HomeTab.IsChecked != true ? 214
+        Resize(new(560, ControlsTab.IsChecked == true
+            ? 64 + 44 * new UIElement[] { VolumeRow, ScreenRow }.Count(r => r.Visibility == Visibility.Visible) + (RadioButtons.Visibility == Visibility.Visible ? 56 : 0)
+            : HomeTab.IsChecked != true ? 214
             : 146 + (Progress.Visibility == Visibility.Visible ? 30 : 0) + (LyricsPanel.Visibility == Visibility.Visible ? 62 : 0)));
     }
 
@@ -497,10 +505,95 @@ public partial class NotchWindow : Window
         if (FilesTab.IsChecked == true) ShowPins(); // files may have moved since last time
         ClipboardPanel.Visibility = Show(ClipboardTab.IsChecked == true);
         ShowCopies();
+        ControlsPanel.Visibility = Show(ControlsTab.IsChecked == true);
+        ShowControls();
         FitTab();
-        foreach (var panel in new UIElement[] { HomePanel, CallPanel, FilesPanel, ClipboardPanel })
+        foreach (var panel in new UIElement[] { HomePanel, CallPanel, FilesPanel, ClipboardPanel, ControlsPanel })
             if (panel.IsVisible) panel.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(200)));
     }
+
+    /// <summary>Follows what changes elsewhere: keyboard keys, Windows' own quick settings.</summary>
+    async void ShowControls()
+    {
+        if (_mode != Mode.Open || ControlsTab.IsChecked != true || Mouse.Captured != null) return;
+        var volume = Volume.Read();
+        VolumeRow.Visibility = Show(volume != null);
+        if (volume is { } v)
+        {
+            SetLevel(VolumeSlider, v.Percent);
+            SetButton(MuteButton, v.Muted ? "\uE74F" : "\uE767", v.Muted ? "Activer le son du PC" : "Couper le son du PC");
+        }
+
+        await _radios.ReadAsync();
+        ShowRadio(WifiButton, _radios.Wifi, "Wi-Fi");
+        ShowRadio(BluetoothButton, _radios.Bluetooth, "Bluetooth");
+        ShowRadio(AirplaneButton, _radios.Airplane, "Mode avion");
+        RadioButtons.Visibility = Show(_radios.Airplane != null || _radios.Wifi != null || _radios.Bluetooth != null);
+
+        var brightness = await Task.Run(Brightness.Read);
+        ScreenRow.Visibility = Show(brightness != null);
+        if (brightness is { } b && Mouse.Captured == null && !_sendingBrightness) SetLevel(ScreenSlider, b);
+        FitTab();
+    }
+
+    void ShowRadio(Button button, bool? on, string label)
+    {
+        button.Visibility = Show(on != null);
+        Highlight(button, on == true, on == true ? $"{label} : activé" : $"{label} : désactivé");
+    }
+
+    void SetLevel(Slider slider, int percent)
+    {
+        _reading = true;
+        slider.Value = percent;
+        _reading = false;
+    }
+
+    void OnLevelDown(object sender, MouseButtonEventArgs e)
+    {
+        ((Slider)sender).CaptureMouse();
+        OnLevelMove(sender, e);
+        e.Handled = true;
+    }
+
+    void OnLevelMove(object sender, MouseEventArgs e)
+    {
+        var slider = (Slider)sender;
+        const int knob = 16;
+        if (slider.IsMouseCaptured) slider.Value = Math.Clamp((e.GetPosition(slider).X - knob / 2) / (slider.ActualWidth - knob), 0, 1) * 100;
+    }
+
+    void OnLevelUp(object sender, MouseButtonEventArgs e) => ((Slider)sender).ReleaseMouseCapture();
+
+    void OnVolume(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (!_reading) Volume.Set((int)Math.Round(e.NewValue));
+    }
+
+    void OnMute(object sender, RoutedEventArgs e)
+    {
+        Volume.Mute(Volume.Read() is { Muted: false });
+        ShowControls();
+    }
+
+    // Screens are slow to answer: only send the latest value, once the previous one is through.
+    async void OnScreen(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (_reading) return;
+        _brightness = (int)Math.Round(e.NewValue);
+        if (_sendingBrightness) return;
+        _sendingBrightness = true;
+        while (_brightness is { } percent)
+        {
+            _brightness = null;
+            await Task.Run(() => Brightness.Set(percent));
+        }
+        _sendingBrightness = false;
+    }
+
+    async void OnWifi(object sender, RoutedEventArgs e) { await _radios.ToggleAsync(RadioKind.WiFi); ShowControls(); }
+    async void OnBluetooth(object sender, RoutedEventArgs e) { await _radios.ToggleAsync(RadioKind.Bluetooth); ShowControls(); }
+    async void OnAirplane(object sender, RoutedEventArgs e) { await _radios.ToggleAirplaneAsync(); ShowControls(); }
 
     void ShowCopies()
     {
