@@ -22,7 +22,7 @@ record PinView(string Path, string Name, BitmapSource? Icon)
 
 public partial class NotchWindow : Window
 {
-    static readonly Size IdleSize = new(160, 8), ActiveSize = new(240, 30), OpenSize = new(640, 240);
+    static readonly Size IdleSize = new(160, 8), ActiveSize = new(240, 30), OpenSize = new(640, 240), ToastSize = new(420, 72);
 
     readonly DispatcherTimer _close = new();
     readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -34,19 +34,27 @@ public partial class NotchWindow : Window
     int _pinsTurn;
     Point _dragStart;
     MediaState _song = MediaState.Empty;
-    bool _resting = true;
+    readonly DiscordClient _discord;
+    Mode _mode = Mode.Rest;
+    DiscordNotification? _toast, _waitingToast;
 
-    bool Active => _song.IsPlaying;
+    enum Mode { Rest, Open, Toast }
 
-    public NotchWindow(MediaService media, PinnedFiles pins)
+    bool Active => _song.IsPlaying || _discord.State.InCall;
+
+    public NotchWindow(MediaService media, PinnedFiles pins, DiscordClient discord)
     {
         InitializeComponent();
+        _discord = discord;
+        _discord.Changed += () => Dispatcher.InvokeAsync(ShowCall);
+        _discord.NotificationReceived += n => Dispatcher.InvokeAsync(() => ShowNotification(n));
+        ShowCall();
         _media = media;
         _media.Changed += ShowSong;
         ShowSong(_song);
         _pins = pins;
         _pins.Items.CollectionChanged += (_, _) => ShowPins();
-        Shell.MouseEnter += (_, _) => { _close.Stop(); ShowOpen(); };
+        Shell.MouseEnter += (_, _) => { _close.Stop(); if (_mode != Mode.Toast) ShowOpen(); };
         Shell.MouseLeave += (_, _) => CloseAfter(TimeSpan.FromMilliseconds(300));
         _close.Tick += (_, _) => TryClose();
         _tick.Tick += (_, _) => FollowScreen();
@@ -93,7 +101,7 @@ public partial class NotchWindow : Window
         PlayButton.IsEnabled = song.CanToggle;
         NextButton.IsEnabled = song.CanNext;
         SetButton(PlayButton, song.IsPlaying ? "\uE769" : "\uE768", song.IsPlaying ? "Pause" : "Lecture");
-        if (_resting) ShowRest();
+        if (_mode == Mode.Rest) ShowRest();
     }
 
     static void SetButton(Button button, string glyph, string label)
@@ -105,19 +113,78 @@ public partial class NotchWindow : Window
 
     void ShowOpen()
     {
-        _resting = false;
-        RestView.Visibility = Visibility.Collapsed;
-        OpenView.Visibility = Visibility.Visible;
+        SetMode(Mode.Open);
         Resize(OpenSize);
     }
 
     void ShowRest()
     {
-        _resting = true;
-        OpenView.Visibility = Visibility.Collapsed;
-        RestView.Visibility = Show(Active);
+        SetMode(Mode.Rest);
         Resize(Active ? ActiveSize : IdleSize);
     }
+
+    void SetMode(Mode mode)
+    {
+        _mode = mode;
+        RestView.Visibility = Show(mode == Mode.Rest && Active);
+        OpenView.Visibility = Show(mode == Mode.Open);
+        ToastView.Visibility = Show(mode == Mode.Toast);
+    }
+
+    void ShowCall()
+    {
+        var call = _discord.State;
+        var ready = call.Status == DiscordStatus.Ready;
+        var muted = call.Muted || call.Deafened;
+        CallTitle.Text = call.InCall ? "En appel" : "Discord";
+        CallHint.Text = call.Status switch
+        {
+            DiscordStatus.Offline => "Discord n'est pas lancé",
+            DiscordStatus.NeedsAuth => "Autorise WinNotch dans Discord",
+            _ => call.Deafened ? "Micro et son coupés" : call.Muted ? "Micro coupé" : "Micro ouvert",
+        };
+        ConnectButton.Visibility = Show(call.Status == DiscordStatus.NeedsAuth);
+        CallButtons.Visibility = Show(ready);
+        HangUpButton.Visibility = Show(call.InCall);
+        SetButton(MicButton, muted ? "\uF781" : "\uE720", muted ? "Rétablir le micro" : "Couper le micro");
+        SetButton(SoundButton, call.Deafened ? "\uE74F" : "\uE767", call.Deafened ? "Rétablir le son" : "Couper le son");
+        var danger = (Brush)FindResource("Danger");
+        MicButton.Foreground = muted ? danger : Foreground;
+        SoundButton.Foreground = call.Deafened ? danger : Foreground;
+        RestMic.Visibility = Show(call.InCall);
+        RestMic.Text = muted ? "\uF781" : "\uE720";
+        RestMic.Foreground = muted ? danger : Foreground;
+        if (_mode == Mode.Rest) ShowRest();
+    }
+
+    /// <summary>Shows a Discord notification for 5 s, or once the notch closes if it is in use.</summary>
+    public void ShowNotification(DiscordNotification notification)
+    {
+        if (_mode == Mode.Open) { _waitingToast = notification; return; }
+        _waitingToast = null;
+        _toast = notification;
+        ToastTitle.Text = notification.Title;
+        ToastBody.Text = notification.Body.ReplaceLineEndings(" ");
+        ToastIcon.Background = notification.IconUrl == null ? null
+            : new ImageBrush(new BitmapImage(new Uri(notification.IconUrl))) { Stretch = Stretch.UniformToFill };
+        SetMode(Mode.Toast);
+        Resize(ToastSize);
+        CloseAfter(TimeSpan.FromSeconds(5));
+    }
+
+    async void OnToastClick(object sender, MouseButtonEventArgs e)
+    {
+        if (_toast is not { } toast) return;
+        ShowRest();
+        await _discord.OpenChannelAsync(toast.ChannelId);
+        try { Process.Start(new ProcessStartInfo("discord://-/") { UseShellExecute = true })?.Dispose(); } // brings Discord to the front
+        catch (Win32Exception) { }
+    }
+
+    async void OnMic(object sender, RoutedEventArgs e) => await _discord.ToggleMuteAsync();
+    async void OnSound(object sender, RoutedEventArgs e) => await _discord.ToggleDeafenAsync();
+    async void OnHangUp(object sender, RoutedEventArgs e) => await _discord.HangUpAsync();
+    async void OnConnectDiscord(object sender, RoutedEventArgs e) => await _discord.ConnectAccountAsync();
 
     void CloseAfter(TimeSpan delay)
     {
@@ -130,7 +197,9 @@ public partial class NotchWindow : Window
     {
         if (Mouse.Captured != null) return; // a menu is open: try again on the next tick
         _close.Stop();
-        if (!Shell.IsMouseOver) ShowRest();
+        if (Shell.IsMouseOver) return;
+        ShowRest();
+        if (_waitingToast is { } waiting) ShowNotification(waiting);
     }
 
     void Resize(Size size)
@@ -222,7 +291,7 @@ public partial class NotchWindow : Window
             : e.AllowedEffects & DragDropEffects.Copy;
         if (e.Effects == DragDropEffects.None) return;
         _close.Stop();
-        if (_resting) Expand(NotchTab.Files);
+        if (_mode != Mode.Open) Expand(NotchTab.Files);
     }
 
     void OnDragLeave(object sender, DragEventArgs e) => CloseAfter(TimeSpan.FromMilliseconds(300));

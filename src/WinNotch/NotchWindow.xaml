@@ -10,6 +10,7 @@
     <SolidColorBrush x:Key="Muted" Color="#9A9AA2" />
     <SolidColorBrush x:Key="Tile" Color="#1B1B1F" />
     <SolidColorBrush x:Key="TileHover" Color="#2C2C32" />
+    <SolidColorBrush x:Key="Danger" Color="#DA373C" />
 
     <Style x:Key="Glyph" TargetType="TextBlock">
       <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
@@ -116,6 +117,26 @@
         </Grid.ColumnDefinitions>
         <Border x:Name="RestCover" Width="18" Height="18" CornerRadius="5" Margin="0,0,8,0" />
         <TextBlock x:Name="RestTitle" Grid.Column="1" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <TextBlock x:Name="RestMic" Grid.Column="2" Style="{StaticResource Glyph}" FontSize="13" Margin="8,0,0,0" />
+      </Grid>
+
+      <Grid x:Name="ToastView" Width="420" Height="72" Background="Transparent" Visibility="Collapsed" Cursor="Hand"
+            MouseLeftButtonUp="OnToastClick" ToolTip="Ouvrir dans Discord">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition />
+        </Grid.ColumnDefinitions>
+        <Border Width="40" Height="40" CornerRadius="20" Background="#5865F2" Margin="16,0,12,0">
+          <Grid>
+            <TextBlock Style="{StaticResource Glyph}" Text="&#xE8BD;" />
+            <Border x:Name="ToastIcon" CornerRadius="20" />
+          </Grid>
+        </Border>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,18,0">
+          <TextBlock x:Name="ToastTitle" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+          <TextBlock x:Name="ToastBody" FontSize="12" LineHeight="16" MaxHeight="32" TextWrapping="Wrap"
+                     TextTrimming="CharacterEllipsis" Foreground="#C9C9CF" />
+        </StackPanel>
       </Grid>
 
       <Grid x:Name="OpenView" Width="640" Height="240" Visibility="Collapsed">
@@ -158,6 +179,21 @@
               </StackPanel>
             </StackPanel>
           </Grid>
+          <Border Grid.Column="1" BorderBrush="{StaticResource TileHover}" BorderThickness="1,0,0,0" Padding="20,0,0,0">
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock x:Name="CallTitle" FontWeight="SemiBold" HorizontalAlignment="Center" />
+              <TextBlock x:Name="CallHint" Foreground="{StaticResource Muted}" FontSize="12" TextAlignment="Center"
+                         TextWrapping="Wrap" Margin="0,2,0,14" />
+              <Button x:Name="ConnectButton" Style="{StaticResource TileButton}" Content="Connecter Discord" Background="#5865F2"
+                      HorizontalAlignment="Center" Click="OnConnectDiscord" />
+              <StackPanel x:Name="CallButtons" Orientation="Horizontal" HorizontalAlignment="Center">
+                <Button x:Name="MicButton" Style="{StaticResource IconButton}" Click="OnMic" />
+                <Button x:Name="SoundButton" Style="{StaticResource IconButton}" Margin="10,0,0,0" Click="OnSound" />
+                <Button x:Name="HangUpButton" Style="{StaticResource IconButton}" Margin="10,0,0,0" Content="&#xE778;"
+                        Background="{StaticResource Danger}" Click="OnHangUp" ToolTip="Raccrocher" AutomationProperties.Name="Raccrocher" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
         </Grid>
         <Grid x:Name="FilesPanel" Grid.Row="1" Margin="18,4,18,16" Visibility="Collapsed">
           <TextBlock x:Name="NoPins" Text="Dépose ici un fichier ou un dossier pour l'épingler." Foreground="{StaticResource Muted}"
