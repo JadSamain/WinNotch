@@ -1,16 +1,18 @@
 <Window x:Class="WinNotch.NotchWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:WinNotch"
         Title="WinNotch" Width="680" Height="280" Top="0"
         WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" Background="Transparent"
         Topmost="True" ShowInTaskbar="False" ShowActivated="False"
         FontFamily="Segoe UI Variable Text, Segoe UI" FontSize="13" Foreground="#F2F2F2"
         TextOptions.TextFormattingMode="Display" UseLayoutRounding="True">
   <Window.Resources>
-    <SolidColorBrush x:Key="Muted" Color="#9A9AA2" />
-    <SolidColorBrush x:Key="Tile" Color="#1B1B1F" />
-    <SolidColorBrush x:Key="TileHover" Color="#2C2C32" />
-    <SolidColorBrush x:Key="Danger" Color="#DA373C" />
+    <!-- Translucent whites, so that everything takes the color of the background -->
+    <SolidColorBrush x:Key="Muted" Color="#B3FFFFFF" />
+    <SolidColorBrush x:Key="Tile" Color="#1FFFFFFF" />
+    <SolidColorBrush x:Key="TileHover" Color="#38FFFFFF" />
+    <SolidColorBrush x:Key="Danger" Color="#FF6B70" />
 
     <Style x:Key="Glyph" TargetType="TextBlock">
       <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
@@ -19,30 +21,63 @@
       <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
 
-    <!-- Round button whose Content is a Segoe Fluent Icons glyph -->
+    <Style x:Key="EqualizerBar" TargetType="Border">
+      <Setter Property="Width" Value="3" />
+      <Setter Property="Height" Value="4" />
+      <Setter Property="Margin" Value="1,0,0,0" />
+      <Setter Property="CornerRadius" Value="1.5" />
+      <Setter Property="Background" Value="White" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Bare glyph button, for the player -->
     <Style x:Key="IconButton" TargetType="Button">
-      <Setter Property="Width" Value="44" />
-      <Setter Property="Height" Value="44" />
+      <Setter Property="Width" Value="42" />
+      <Setter Property="Height" Value="42" />
       <Setter Property="Focusable" Value="False" />
       <Setter Property="Cursor" Value="Hand" />
-      <Setter Property="Foreground" Value="#F2F2F2" />
-      <Setter Property="Background" Value="{StaticResource Tile}" />
+      <Setter Property="Foreground" Value="White" />
       <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
-      <Setter Property="FontSize" Value="17" />
+      <Setter Property="FontSize" Value="19" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Bd" Background="Transparent" CornerRadius="21">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="{StaticResource Tile}" />
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter Property="Opacity" Value="0.35" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- Large rounded button, for the call -->
+    <Style x:Key="PillButton" TargetType="Button">
+      <Setter Property="Height" Value="46" />
+      <Setter Property="Margin" Value="5,0" />
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Background" Value="{StaticResource Tile}" />
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
             <Grid>
-              <Border Background="{TemplateBinding Background}" CornerRadius="22" />
-              <Border x:Name="Hover" Background="#FFFFFF" Opacity="0" CornerRadius="22" />
+              <Border Background="{TemplateBinding Background}" CornerRadius="23" />
+              <Border x:Name="Hover" Background="White" Opacity="0" CornerRadius="23" />
               <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Hover" Property="Opacity" Value="0.12" />
-              </Trigger>
-              <Trigger Property="IsEnabled" Value="False">
-                <Setter Property="Opacity" Value="0.3" />
+                <Setter TargetName="Hover" Property="Opacity" Value="0.14" />
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -60,7 +95,7 @@
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="10"
+            <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="14"
                     Padding="{TemplateBinding Padding}">
               <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                 VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
@@ -75,23 +110,52 @@
       </Setter>
     </Style>
 
+    <!-- Tab whose Content is a glyph -->
     <Style x:Key="TabButton" TargetType="RadioButton">
       <Setter Property="Focusable" Value="False" />
       <Setter Property="Cursor" Value="Hand" />
       <Setter Property="Foreground" Value="{StaticResource Muted}" />
+      <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
+      <Setter Property="FontSize" Value="17" />
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="RadioButton">
-            <Border x:Name="Bd" Background="Transparent" CornerRadius="9" Padding="12,4" Margin="0,0,4,0">
-              <ContentPresenter />
+            <Border x:Name="Bd" Background="Transparent" CornerRadius="15" Width="42" Height="30" Margin="0,0,4,0">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter Property="Foreground" Value="#F2F2F2" />
+                <Setter Property="Foreground" Value="White" />
               </Trigger>
               <Trigger Property="IsChecked" Value="True">
                 <Setter TargetName="Bd" Property="Background" Value="{StaticResource TileHover}" />
-                <Setter Property="Foreground" Value="#F2F2F2" />
+                <Setter Property="Foreground" Value="White" />
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <!-- White when on, like the "Lyrics" switch -->
+    <Style x:Key="SwitchButton" TargetType="ToggleButton">
+      <Setter Property="Focusable" Value="False" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Foreground" Value="White" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ToggleButton">
+            <Border x:Name="Bd" Background="{StaticResource Tile}" CornerRadius="15" Height="30" Padding="16,0">
+              <ContentPresenter VerticalAlignment="Center" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="{StaticResource TileHover}" />
+              </Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="#EDEDED" />
+                <Setter Property="Foreground" Value="#161616" />
               </Trigger>
             </ControlTemplate.Triggers>
           </ControlTemplate>
@@ -100,7 +164,7 @@
     </Style>
   </Window.Resources>
 
-  <Border x:Name="Shell" Width="160" Height="8" Background="Black" BorderBrush="#2A2A2F" BorderThickness="1,0,1,1" CornerRadius="0,0,18,18"
+  <Border x:Name="Shell" Width="160" Height="8" Background="Black" CornerRadius="0,0,16,16"
           HorizontalAlignment="Center" VerticalAlignment="Top"
           AllowDrop="True" DragEnter="OnDrag" DragOver="OnDrag" DragLeave="OnDragLeave" Drop="OnDrop">
     <Border.ContextMenu>
@@ -109,93 +173,177 @@
       </ContextMenu>
     </Border.ContextMenu>
     <Grid ClipToBounds="True">
-      <Grid x:Name="RestView" Height="30" Margin="12,0" VerticalAlignment="Top" Visibility="Collapsed">
-        <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="Auto" />
-          <ColumnDefinition />
-          <ColumnDefinition Width="Auto" />
-        </Grid.ColumnDefinitions>
-        <Border x:Name="RestCover" Width="18" Height="18" CornerRadius="5" Margin="0,0,8,0" />
-        <TextBlock x:Name="RestTitle" Grid.Column="1" FontSize="12" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-        <TextBlock x:Name="RestMic" Grid.Column="2" Style="{StaticResource Glyph}" FontSize="13" Margin="8,0,0,0" />
+      <Border x:Name="Tint" CornerRadius="0,0,28,28" />
+      <Border x:Name="CallTint" CornerRadius="0,0,28,28" Visibility="Collapsed">
+        <Border.Background>
+          <RadialGradientBrush Center="1,1.05" GradientOrigin="1,1.05" RadiusX="0.75" RadiusY="1.1">
+            <GradientStop Color="#2F9F62" />
+            <GradientStop Color="#002F9F62" Offset="1" />
+          </RadialGradientBrush>
+        </Border.Background>
+      </Border>
+      <Grid x:Name="RestView" Height="30" HorizontalAlignment="Center" VerticalAlignment="Top" Visibility="Collapsed">
+        <DockPanel x:Name="RestSong" Margin="10,0,14,0" MinWidth="156">
+          <Border x:Name="RestCover" Width="20" Height="20" CornerRadius="6" VerticalAlignment="Center" />
+          <StackPanel x:Name="Equalizer" DockPanel.Dock="Right" Orientation="Horizontal" Height="14" VerticalAlignment="Center">
+            <Border Style="{StaticResource EqualizerBar}" />
+            <Border Style="{StaticResource EqualizerBar}" />
+            <Border Style="{StaticResource EqualizerBar}" />
+            <Border Style="{StaticResource EqualizerBar}" />
+            <Border Style="{StaticResource EqualizerBar}" />
+          </StackPanel>
+          <TextBlock x:Name="RestTitle" FontSize="13" FontWeight="SemiBold" MaxWidth="300" Margin="10,0"
+                     HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        </DockPanel>
+        <DockPanel x:Name="RestCall" Margin="12,0,14,0" Width="154">
+          <Grid x:Name="RestLive" Width="20" Height="20">
+            <Ellipse Fill="#4057F287" />
+            <Ellipse Fill="#3BC47A" Width="11" Height="11" />
+          </Grid>
+          <TextBlock x:Name="RestMuted" Style="{StaticResource Glyph}" Text="&#xF781;" FontSize="15" Foreground="{StaticResource Danger}" />
+          <TextBlock x:Name="RestClock" FontSize="13" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" />
+        </DockPanel>
       </Grid>
 
-      <Grid x:Name="ToastView" Width="420" Height="72" Background="Transparent" Visibility="Collapsed" Cursor="Hand"
+      <Grid x:Name="ToastView" Width="420" Height="72" Visibility="Collapsed" Cursor="Hand"
             MouseLeftButtonUp="OnToastClick" ToolTip="Ouvrir dans Discord">
         <Grid.ColumnDefinitions>
           <ColumnDefinition Width="Auto" />
           <ColumnDefinition />
+          <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
-        <Border Width="40" Height="40" CornerRadius="20" Background="#5865F2" Margin="16,0,12,0">
-          <Grid>
-            <TextBlock Style="{StaticResource Glyph}" Text="&#xE8BD;" />
-            <Border x:Name="ToastIcon" CornerRadius="20" />
-          </Grid>
-        </Border>
-        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,18,0">
-          <TextBlock x:Name="ToastTitle" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-          <TextBlock x:Name="ToastBody" FontSize="12" LineHeight="16" MaxHeight="32" TextWrapping="Wrap"
-                     TextTrimming="CharacterEllipsis" Foreground="#C9C9CF" />
+        <Border x:Name="ToastTint" Grid.ColumnSpan="3" CornerRadius="0,0,24,24" />
+        <Grid Width="50" Height="50" Margin="16,0,14,0">
+          <Ellipse x:Name="ToastRing" StrokeThickness="2" />
+          <Ellipse Width="43" Height="43" Fill="{StaticResource Tile}" />
+          <Ellipse x:Name="ToastIcon" Width="43" Height="43" />
+          <Border Width="20" Height="20" CornerRadius="10" Background="#5865F2" BorderBrush="Black" BorderThickness="1"
+                  HorizontalAlignment="Right" VerticalAlignment="Bottom">
+            <TextBlock Style="{StaticResource Glyph}" Text="&#xE8BD;" FontSize="10" />
+          </Border>
+        </Grid>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+          <TextBlock x:Name="ToastTitle" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+          <TextBlock x:Name="ToastBody" LineHeight="17" MaxHeight="34" TextWrapping="Wrap"
+                     TextTrimming="CharacterEllipsis" Foreground="#E0FFFFFF" />
         </StackPanel>
+        <TextBlock Grid.Column="2" Text="Discord" FontSize="12" Foreground="{StaticResource Muted}" Margin="10,14,20,0" VerticalAlignment="Top" />
       </Grid>
 
-      <Grid x:Name="OpenView" Width="640" Height="240" Visibility="Collapsed">
+      <Grid x:Name="OpenView" Width="560" VerticalAlignment="Top" Visibility="Collapsed">
         <Grid.RowDefinitions>
-          <RowDefinition Height="44" />
-          <RowDefinition />
+          <RowDefinition Height="50" />
+          <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <StackPanel Orientation="Horizontal" Margin="18,8,18,6">
-          <RadioButton x:Name="HomeTab" Style="{StaticResource TabButton}" Content="Accueil" IsChecked="True" Checked="OnTabChecked" />
-          <RadioButton x:Name="FilesTab" Style="{StaticResource TabButton}" Content="Fichiers" Checked="OnTabChecked" />
-          <RadioButton x:Name="ClipboardTab" Style="{StaticResource TabButton}" Content="Presse-papiers" Checked="OnTabChecked" />
+        <StackPanel Orientation="Horizontal" Margin="18,10,18,10">
+          <RadioButton x:Name="CallTab" Style="{StaticResource TabButton}" Content="&#xE717;" Checked="OnTabChecked"
+                       ToolTip="Appel Discord" AutomationProperties.Name="Appel Discord" />
+          <RadioButton x:Name="HomeTab" Style="{StaticResource TabButton}" Content="&#xEC4F;" IsChecked="True" Checked="OnTabChecked"
+                       ToolTip="Musique" AutomationProperties.Name="Musique" />
+          <RadioButton x:Name="ClipboardTab" Style="{StaticResource TabButton}" Content="&#xE77F;" Checked="OnTabChecked"
+                       ToolTip="Captures et presse-papiers" AutomationProperties.Name="Captures et presse-papiers" />
+          <RadioButton x:Name="FilesTab" Style="{StaticResource TabButton}" Content="&#xE8B7;" Checked="OnTabChecked"
+                       ToolTip="Fichiers" AutomationProperties.Name="Fichiers" />
         </StackPanel>
-        <Button x:Name="ClearButton" Style="{StaticResource TileButton}" Content="Tout effacer" FontSize="12" Padding="12,5"
-                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,2,22,0" Visibility="Collapsed" Click="OnClear" />
-        <Grid x:Name="HomePanel" Grid.Row="1" Margin="22,8,22,20">
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition />
-            <ColumnDefinition Width="196" />
-          </Grid.ColumnDefinitions>
-          <Grid Margin="0,0,20,0">
+        <ToggleButton x:Name="LyricsButton" Style="{StaticResource SwitchButton}" Content="Paroles" HorizontalAlignment="Right"
+                      VerticalAlignment="Center" Margin="0,0,20,0" Click="OnLyrics"
+                      ToolTip="Cherche les paroles sur lrclib.net, qui reçoit le titre et l'artiste" />
+        <Button x:Name="ClearButton" Style="{StaticResource TileButton}" Content="Tout effacer" FontSize="12" Padding="14,6"
+                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,20,0" Visibility="Collapsed" Click="OnClear" />
+
+        <StackPanel x:Name="HomePanel" Grid.Row="1" Margin="22,2,22,0">
+          <Grid>
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="Auto" />
               <ColumnDefinition />
+              <ColumnDefinition Width="Auto" />
             </Grid.ColumnDefinitions>
-            <Border Width="120" Height="120" CornerRadius="16" Background="{StaticResource Tile}">
+            <Border Width="74" Height="74" CornerRadius="16" Background="{StaticResource Tile}">
               <Grid>
-                <TextBlock Style="{StaticResource Glyph}" Text="&#xE8D6;" FontSize="34" Foreground="{StaticResource Muted}" />
+                <TextBlock Style="{StaticResource Glyph}" Text="&#xEC4F;" FontSize="28" Foreground="{StaticResource Muted}" />
                 <Border x:Name="Cover" CornerRadius="16" />
               </Grid>
             </Border>
-            <StackPanel Grid.Column="1" Margin="18,0,0,0" VerticalAlignment="Center">
-              <TextBlock x:Name="SongTitle" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-              <TextBlock x:Name="SongArtist" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,2,0,14" />
-              <StackPanel Orientation="Horizontal">
-                <Button x:Name="PreviousButton" Style="{StaticResource IconButton}" Content="&#xE892;" Click="OnPrevious"
-                        ToolTip="Précédent" AutomationProperties.Name="Précédent" />
-                <Button x:Name="PlayButton" Style="{StaticResource IconButton}" Margin="10,0" Click="OnPlay" />
-                <Button x:Name="NextButton" Style="{StaticResource IconButton}" Content="&#xE893;" Click="OnNext"
-                        ToolTip="Suivant" AutomationProperties.Name="Suivant" />
-              </StackPanel>
+            <StackPanel Grid.Column="1" Margin="18,0,12,0" VerticalAlignment="Center">
+              <TextBlock x:Name="SongTitle" FontSize="19" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+              <TextBlock x:Name="SongArtist" FontSize="15" Foreground="{StaticResource Muted}" TextTrimming="CharacterEllipsis" Margin="0,1,0,0" />
+            </StackPanel>
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+              <Button x:Name="PreviousButton" Style="{StaticResource IconButton}" Content="&#xF8AC;" Click="OnPrevious"
+                      ToolTip="Précédent" AutomationProperties.Name="Précédent" />
+              <Button x:Name="PlayButton" Style="{StaticResource IconButton}" FontSize="24" Margin="8,0" Click="OnPlay" />
+              <Button x:Name="NextButton" Style="{StaticResource IconButton}" Content="&#xF8AD;" Click="OnNext"
+                      ToolTip="Suivant" AutomationProperties.Name="Suivant" />
             </StackPanel>
           </Grid>
-          <Border Grid.Column="1" BorderBrush="{StaticResource TileHover}" BorderThickness="1,0,0,0" Padding="20,0,0,0">
-            <StackPanel VerticalAlignment="Center">
-              <TextBlock x:Name="CallTitle" FontWeight="SemiBold" HorizontalAlignment="Center" />
-              <TextBlock x:Name="CallHint" Foreground="{StaticResource Muted}" FontSize="12" TextAlignment="Center"
-                         TextWrapping="Wrap" Margin="0,2,0,14" />
-              <Button x:Name="ConnectButton" Style="{StaticResource TileButton}" Content="Connecter Discord" Background="#5865F2"
-                      HorizontalAlignment="Center" Click="OnConnectDiscord" />
-              <StackPanel x:Name="CallButtons" Orientation="Horizontal" HorizontalAlignment="Center">
-                <Button x:Name="MicButton" Style="{StaticResource IconButton}" Click="OnMic" />
-                <Button x:Name="SoundButton" Style="{StaticResource IconButton}" Margin="10,0,0,0" Click="OnSound" />
-                <Button x:Name="HangUpButton" Style="{StaticResource IconButton}" Margin="10,0,0,0" Content="&#xE778;"
-                        Background="{StaticResource Danger}" Click="OnHangUp" ToolTip="Raccrocher" AutomationProperties.Name="Raccrocher" />
+          <Grid x:Name="Progress" Margin="8,12,8,0">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="Elapsed" Foreground="{StaticResource Muted}" />
+            <Border x:Name="Track" Grid.Column="1" Height="5" CornerRadius="2.5" Margin="12,2,12,0" Background="#40FFFFFF">
+              <Border x:Name="Played" HorizontalAlignment="Left" Width="0" CornerRadius="2.5" Background="White" />
+            </Border>
+            <TextBlock x:Name="Total" Grid.Column="2" Foreground="{StaticResource Muted}" />
+          </Grid>
+          <StackPanel x:Name="LyricsPanel" Margin="4,12,4,0">
+            <TextBlock x:Name="LyricNow" FontSize="17" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+            <TextBlock x:Name="LyricNext" FontSize="15" Foreground="#80FFFFFF" TextTrimming="CharacterEllipsis" Margin="0,3,0,0" />
+          </StackPanel>
+        </StackPanel>
+
+        <Grid x:Name="CallPanel" Grid.Row="1" Margin="17,0,17,0" Visibility="Collapsed">
+          <Grid.RowDefinitions>
+            <RowDefinition Height="100" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <TextBlock x:Name="CallHint" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+          <ItemsControl x:Name="Members" HorizontalAlignment="Left" VerticalAlignment="Center">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <StackPanel Width="78">
+                  <Grid Width="62" Height="62">
+                    <Ellipse Fill="#4057F287" Opacity="{Binding Ring}" />
+                    <Ellipse Width="54" Height="54" Stroke="#57F287" StrokeThickness="3" Opacity="{Binding Ring}" />
+                    <Ellipse Width="48" Height="48" Fill="{StaticResource Tile}" />
+                    <TextBlock Text="{Binding More}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" />
+                    <Ellipse Width="48" Height="48" Fill="{Binding Avatar}" />
+                  </Grid>
+                  <TextBlock Text="{Binding Name}" Opacity="{Binding NameOpacity}" TextAlignment="Center" Margin="4,3,4,0" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <local:DotClock x:Name="CallClock" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0" />
+          <Button x:Name="ConnectButton" Grid.Row="1" Style="{StaticResource PillButton}" Content="Connecter Discord"
+                  HorizontalAlignment="Center" Width="200" Background="#5865F2" Click="OnConnectDiscord" />
+          <UniformGrid x:Name="CallButtons" Grid.Row="1" Rows="1">
+            <Button x:Name="MicButton" Style="{StaticResource PillButton}" Click="OnMic">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock x:Name="MicGlyph" Style="{StaticResource Glyph}" />
+                <TextBlock x:Name="MicLabel" Margin="9,0,0,0" />
               </StackPanel>
-            </StackPanel>
-          </Border>
+            </Button>
+            <Button x:Name="SoundButton" Style="{StaticResource PillButton}" Click="OnSound">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Style="{StaticResource Glyph}" Text="&#xE7F6;" />
+                <TextBlock x:Name="SoundLabel" Margin="9,0,0,0" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="HangUpButton" Style="{StaticResource PillButton}" Background="#D9484E" Click="OnHangUp" AutomationProperties.Name="Raccrocher">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Style="{StaticResource Glyph}" Text="&#xE778;" />
+                <TextBlock Text="Raccrocher" Margin="9,0,0,0" />
+              </StackPanel>
+            </Button>
+          </UniformGrid>
         </Grid>
-        <Grid x:Name="FilesPanel" Grid.Row="1" Margin="18,4,18,16" Visibility="Collapsed">
+        <Grid x:Name="FilesPanel" Grid.Row="1" Height="150" Margin="18,2,18,0" Visibility="Collapsed">
           <TextBlock x:Name="NoPins" Text="Dépose ici un fichier ou un dossier pour l'épingler." Foreground="{StaticResource Muted}"
                      HorizontalAlignment="Center" VerticalAlignment="Center" />
           <ScrollViewer VerticalScrollBarVisibility="Hidden" Focusable="False">
@@ -205,7 +353,7 @@
               </ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                  <Button Style="{StaticResource TileButton}" Width="92" Height="80" Margin="4" Padding="6"
+                  <Button Style="{StaticResource TileButton}" Width="95" Height="80" Margin="5" Padding="6"
                           Opacity="{Binding Opacity}" ToolTip="{Binding Tip}" AutomationProperties.Name="{Binding Name}"
                           Click="OnPinClick" PreviewMouseLeftButtonDown="OnPinDown" PreviewMouseMove="OnPinMove">
                     <Button.ContextMenu>
@@ -223,7 +371,7 @@
             </ItemsControl>
           </ScrollViewer>
         </Grid>
-        <Grid x:Name="ClipboardPanel" Grid.Row="1" Margin="18,4,18,16" Visibility="Collapsed">
+        <Grid x:Name="ClipboardPanel" Grid.Row="1" Height="150" Margin="18,2,18,0" Visibility="Collapsed">
           <TextBlock x:Name="NoCopies" Text="Tes captures et tes textes copiés apparaîtront ici." Foreground="{StaticResource Muted}"
                      HorizontalAlignment="Center" VerticalAlignment="Center" />
           <ScrollViewer x:Name="CopiesScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
@@ -234,7 +382,7 @@
               </ItemsControl.ItemsPanel>
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                  <Button x:Name="Tile" Style="{StaticResource TileButton}" Width="176" Height="124" Margin="4" Padding="12"
+                  <Button x:Name="Tile" Style="{StaticResource TileButton}" Width="164" Height="134" Margin="5" Padding="12"
                           HorizontalContentAlignment="Left" VerticalContentAlignment="Top"
                           ToolTip="Copier" AutomationProperties.Name="{Binding Preview, TargetNullValue=Image, StringFormat='Copier : {0}'}" Click="OnCopy">
                     <Grid>

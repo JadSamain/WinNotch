@@ -1,17 +1,25 @@
+using System.IO;
 using System.Text.Json;
 
 namespace WinNotch;
 
 public enum DiscordStatus { Offline, NeedsAuth, Ready }
 
-public record CallState(DiscordStatus Status, bool InCall, bool Muted, bool Deafened);
+public record CallMember(string Id, string Name, string Avatar, bool Speaking);
+
+/// <param name="Since">When the call was first seen: Discord does not tell when it was joined.</param>
+public record CallState(DiscordStatus Status, bool Muted, bool Deafened,
+    string? ChannelId, DateTimeOffset? Since, IReadOnlyList<CallMember> Members)
+{
+    public bool InCall => ChannelId != null;
+    public CallState WithoutCall() => this with { ChannelId = null, Since = null, Members = Array.Empty<CallMember>() };
+}
 
 public record DiscordNotification(string ChannelId, string Title, string Body, string? IconUrl)
 {
     public static DiscordNotification? Parse(JsonElement data)
     {
-        string? Text(string name) =>
-            data.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+        string? Text(string name) => DiscordClient.Text(data, name);
         if (Text("channel_id") is not { } channel) return null;
         var icon = Text("icon_url");
         return new(channel, Text("title") ?? "Discord", Text("body") ?? "",
@@ -22,14 +30,18 @@ public record DiscordNotification(string ChannelId, string Title, string Body, s
 /// <summary>Voice controls and notifications of the running Discord app. Events come from background threads.</summary>
 public class DiscordClient
 {
-    static readonly CallState Offline = new(DiscordStatus.Offline, false, false, false);
+    static readonly CallState Offline = new(DiscordStatus.Offline, false, false, null, null, Array.Empty<CallMember>());
+    static readonly string[] ChannelEvents =
+        { "VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE", "SPEAKING_START", "SPEAKING_STOP" };
 
     readonly string _clientId, _pipePrefix;
     readonly Func<Task<string?>> _storedToken;
     readonly Func<DiscordIpc, Task<string>> _authorize;
     readonly TimeSpan _retryDelay;
     readonly object _lock = new();
+    readonly SemaphoreSlim _refreshing = new(1);
     DiscordIpc? _ipc;
+    string? _followed; // channel whose events are subscribed
     int _connecting;
 
     public CallState State { get; private set; } = Offline;
@@ -50,8 +62,9 @@ public class DiscordClient
             try
             {
                 await using var ipc = await DiscordIpc.ConnectAsync(_clientId, ct, _pipePrefix);
-                ipc.EventReceived += OnEvent;
+                ipc.EventReceived += (evt, data) => OnEvent(ipc, evt, data);
                 _ipc = ipc;
+                _followed = null;
                 if (await _storedToken() is not { } token || !await TryAuthenticateAsync(ipc, token))
                     Update(s => s with { Status = DiscordStatus.NeedsAuth });
                 await ipc.Completion.WaitAsync(ct);
@@ -83,13 +96,57 @@ public class DiscordClient
         catch (DiscordRpcException) { /* call controls still work without notifications */ }
 
         var voice = await ipc.SendAsync("GET_VOICE_SETTINGS", new { });
-        var channel = await ipc.SendAsync("GET_SELECTED_VOICE_CHANNEL", new { });
-        Update(s => WithVoice(s, voice) with
-        {
-            Status = DiscordStatus.Ready,
-            InCall = channel.ValueKind == JsonValueKind.Object,
-        });
+        Update(s => WithVoice(s, voice));
+        await RefreshCallAsync(ipc);
+        Update(s => s with { Status = DiscordStatus.Ready });
         return true;
+    }
+
+    /// <summary>Reads the current call again. Discord's answer is complete, so one path covers joins, leaves and switches.</summary>
+    async Task RefreshCallAsync(DiscordIpc ipc)
+    {
+        await _refreshing.WaitAsync();
+        try
+        {
+            while (true)
+            {
+                var channel = await ipc.SendAsync("GET_SELECTED_VOICE_CHANNEL", new { });
+                var id = channel.ValueKind == JsonValueKind.Object ? Text(channel, "id") : null;
+                if (ipc != _ipc) return;
+                Update(s => id == null ? s.WithoutCall() : s with
+                {
+                    ChannelId = id,
+                    Since = s.ChannelId == id ? s.Since : DateTimeOffset.UtcNow,
+                    Members = MembersOf(channel, s.Members),
+                });
+                if (id == null || id == _followed) return;
+                var previous = _followed;
+                _followed = id;
+                foreach (var evt in ChannelEvents)
+                {
+                    if (previous != null) await ipc.SendAsync("UNSUBSCRIBE", new { channel_id = previous }, evt);
+                    await ipc.SendAsync("SUBSCRIBE", new { channel_id = id }, evt);
+                }
+                // Read once more: someone may have joined before the subscription was active.
+            }
+        }
+        catch (Exception e) when (e is DiscordRpcException or IOException or TimeoutException) { /* keep what is displayed */ }
+        finally { _refreshing.Release(); }
+    }
+
+    static CallMember[] MembersOf(JsonElement channel, IReadOnlyList<CallMember> known)
+    {
+        if (!channel.TryGetProperty("voice_states", out var states) || states.ValueKind != JsonValueKind.Array)
+            return Array.Empty<CallMember>();
+        return states.EnumerateArray().Select(state =>
+        {
+            var user = state.GetProperty("user");
+            var id = Text(user, "id") ?? "";
+            var avatar = Text(user, "avatar") is { } hash ? $"avatars/{id}/{hash}.png?size=64"
+                : $"embed/avatars/{(ulong.TryParse(id, out var n) ? (n >> 22) % 6 : 0)}.png";
+            return new CallMember(id, Text(state, "nick") ?? Text(user, "username") ?? "?",
+                "https://cdn.discordapp.com/" + avatar, known.Any(m => m.Id == id && m.Speaking));
+        }).ToArray();
     }
 
     // Like Discord: being deafened implies being muted, so turning the mic back on clears both.
@@ -101,7 +158,7 @@ public class DiscordClient
     public async Task HangUpAsync()
     {
         if (await TrySendAsync("SELECT_VOICE_CHANNEL", new { channel_id = (string?)null }) != null)
-            Update(s => s with { InCall = false });
+            Update(s => s.WithoutCall());
     }
 
     public Task OpenChannelAsync(string channelId) => TrySendAsync("SELECT_TEXT_CHANNEL", new { channel_id = channelId });
@@ -116,18 +173,38 @@ public class DiscordClient
     {
         if (_ipc is not { } ipc) return null;
         try { return await ipc.SendAsync(cmd, args); }
-        catch (Exception e) when (e is DiscordRpcException or System.IO.IOException or TimeoutException) { return null; }
+        catch (Exception e) when (e is DiscordRpcException or IOException or TimeoutException) { return null; }
     }
 
-    void OnEvent(string evt, JsonElement data)
+    void OnEvent(DiscordIpc ipc, string evt, JsonElement data)
     {
-        if (data.ValueKind != JsonValueKind.Object) return;
-        if (evt == "VOICE_SETTINGS_UPDATE") Update(s => WithVoice(s, data));
-        else if (evt == "VOICE_CHANNEL_SELECT")
-            Update(s => s with { InCall = data.TryGetProperty("channel_id", out var id) && id.ValueKind == JsonValueKind.String });
-        else if (evt == "NOTIFICATION_CREATE" && DiscordNotification.Parse(data) is { } notification)
-            NotificationReceived?.Invoke(notification);
+        if (ipc != _ipc || data.ValueKind != JsonValueKind.Object) return;
+        switch (evt)
+        {
+            case "VOICE_SETTINGS_UPDATE":
+                Update(s => WithVoice(s, data));
+                break;
+            case "VOICE_CHANNEL_SELECT" when Text(data, "channel_id") == null:
+                Update(s => s.WithoutCall());
+                break;
+            case "VOICE_CHANNEL_SELECT" or "VOICE_STATE_CREATE" or "VOICE_STATE_UPDATE" or "VOICE_STATE_DELETE":
+                _ = RefreshCallAsync(ipc);
+                break;
+            case "SPEAKING_START" or "SPEAKING_STOP":
+                var id = Text(data, "user_id");
+                Update(s => s with
+                {
+                    Members = s.Members.Select(m => m.Id == id ? m with { Speaking = evt == "SPEAKING_START" } : m).ToArray(),
+                });
+                break;
+            case "NOTIFICATION_CREATE" when DiscordNotification.Parse(data) is { } notification:
+                NotificationReceived?.Invoke(notification);
+                break;
+        }
     }
+
+    internal static string? Text(JsonElement json, string name) =>
+        json.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
     static CallState WithVoice(CallState state, JsonElement voice) => state with
     {

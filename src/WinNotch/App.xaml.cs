@@ -27,10 +27,12 @@ public partial class App : Application
             GetFolderPath(SpecialFolder.DesktopDirectory), GetFolderPath(SpecialFolder.MyDocuments),
             Native.DownloadsFolder(), GetFolderPath(SpecialFolder.MyPictures),
         });
-        var auth = new DiscordAuth(DiscordClientId, Path.Combine(Data, "discord.bin"), new HttpClient());
+        var http = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("WinNotch/1.0");
+        var auth = new DiscordAuth(DiscordClientId, Path.Combine(Data, "discord.bin"), http);
         var discord = new DiscordClient(DiscordClientId, auth.GetStoredTokenAsync, auth.AuthorizeAsync,
             "discord-ipc-", TimeSpan.FromSeconds(5));
-        MainWindow = new NotchWindow(media, pins, discord);
+        MainWindow = new NotchWindow(media, pins, discord, http, Path.Combine(Data, "lyrics.on"));
         MainWindow.Show();
         _ = Task.Run(() => discord.RunAsync(_stop.Token));
         await media.StartAsync();

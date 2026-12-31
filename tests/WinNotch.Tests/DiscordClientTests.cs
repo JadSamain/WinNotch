@@ -8,6 +8,11 @@ public sealed class DiscordClientTests : IDisposable
     readonly FakeDiscord _discord = new();
     string? _storedToken = "token";
     bool _mute, _deaf;
+    object _channel = Channel("9", Member("1", "Ana"), Member("2", "Bob"));
+
+    static object Channel(string id, params object[] members) => new { id, voice_states = members };
+    static object Member(string id, string nick, string? avatar = "abc") =>
+        new { nick, user = new { id, username = "user" + id, avatar } };
 
     public DiscordClientTests() => _discord.Reply = Answer;
     public void Dispose() { _stop.Cancel(); _discord.Dispose(); }
@@ -15,7 +20,7 @@ public sealed class DiscordClientTests : IDisposable
     object? Answer(string cmd, JsonElement request) => cmd switch
     {
         "GET_VOICE_SETTINGS" or "SET_VOICE_SETTINGS" => new { mute = _mute, deaf = _deaf },
-        "GET_SELECTED_VOICE_CHANNEL" => new { id = "9" },
+        "GET_SELECTED_VOICE_CHANNEL" => _channel,
         _ => new { },
     };
 
@@ -41,7 +46,60 @@ public sealed class DiscordClientTests : IDisposable
     {
         _mute = true;
         var client = await Start();
-        Assert.Equal(new CallState(DiscordStatus.Ready, InCall: true, Muted: true, Deafened: false), client.State);
+        Assert.True(client.State is { InCall: true, Muted: true, Deafened: false, Since: not null });
+        Assert.Equal(new CallMember[]
+        {
+            new("1", "Ana", "https://cdn.discordapp.com/avatars/1/abc.png?size=64", false),
+            new("2", "Bob", "https://cdn.discordapp.com/avatars/2/abc.png?size=64", false),
+        }, client.State.Members);
+    }
+
+    [Fact]
+    public async Task Member_without_avatar_gets_a_default_one()
+    {
+        _channel = Channel("9", Member("199737254929760256", "Ana", null));
+        var client = await Start();
+        Assert.Equal($"https://cdn.discordapp.com/embed/avatars/{(199737254929760256UL >> 22) % 6}.png",
+            client.State.Members.Single().Avatar);
+    }
+
+    [Fact]
+    public async Task Speaking_member_is_marked_until_they_stop()
+    {
+        var client = await Start();
+        await _discord.EventAsync("SPEAKING_START", new { channel_id = "9", user_id = "2" });
+        await Until(() => client.State.Members[1].Speaking);
+        Assert.False(client.State.Members[0].Speaking);
+        await _discord.EventAsync("SPEAKING_STOP", new { channel_id = "9", user_id = "2" });
+        await Until(() => !client.State.Members[1].Speaking);
+    }
+
+    [Fact]
+    public async Task Someone_joining_keeps_the_timer_and_who_speaks()
+    {
+        var client = await Start();
+        var since = client.State.Since;
+        await _discord.EventAsync("SPEAKING_START", new { channel_id = "9", user_id = "1" });
+        _channel = Channel("9", Member("1", "Ana"), Member("2", "Bob"), Member("3", "Cleo"));
+        await _discord.EventAsync("VOICE_STATE_CREATE", new { user = new { id = "3" } });
+        await Until(() => client.State.Members.Count == 3);
+        Assert.True(client.State.Members[0].Speaking);
+        Assert.Equal(since, client.State.Since);
+    }
+
+    [Fact]
+    public async Task Switching_channel_restarts_the_timer_and_follows_the_new_one()
+    {
+        var client = await Start();
+        var since = client.State.Since;
+        _channel = Channel("10", Member("4", "Dan"));
+        await _discord.EventAsync("VOICE_CHANNEL_SELECT", new { channel_id = "10" });
+        await Until(() => client.State.ChannelId == "10");
+        Assert.NotEqual(since, client.State.Since);
+        await Until(() => _discord.Commands("UNSUBSCRIBE").Any());
+        Assert.Contains(_discord.Commands("SUBSCRIBE"), c => c.GetProperty("evt").GetString() == "SPEAKING_START"
+            && c.GetProperty("args").GetRawText() == "{\"channel_id\":\"10\"}");
+        Assert.All(_discord.Commands("UNSUBSCRIBE"), c => Assert.Equal("{\"channel_id\":\"9\"}", c.GetProperty("args").GetRawText()));
     }
 
     [Fact]
