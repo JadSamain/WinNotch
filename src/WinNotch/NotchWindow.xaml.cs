@@ -451,11 +451,9 @@ public partial class NotchWindow : Window
     // Null when the list was reloaded meanwhile, with a menu still open on an old tile.
     static PinView? PinOf(object sender) => ((FrameworkElement)sender).DataContext as PinView;
 
-    /// <summary>A window that never takes the focus is not told about clicks elsewhere: without this its menu would stay open.</summary>
-    void OnMenuOpened(object sender, RoutedEventArgs e)
-    {
-        if (PresentationSource.FromVisual((Visual)sender) is HwndSource popup) Native.SetForegroundWindow(popup.Handle);
-    }
+    // Windows only tells the active app about clicks elsewhere: without the focus the menu would stay open.
+    void OnMenuOpening(object sender, ContextMenuEventArgs e) =>
+        Native.SetForegroundWindow(new WindowInteropHelper(this).Handle);
 
     void OnPinClick(object sender, RoutedEventArgs e)
     {

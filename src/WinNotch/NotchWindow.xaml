@@ -166,9 +166,9 @@
 
   <Border x:Name="Shell" Width="160" Height="8" Background="Black" CornerRadius="0,0,16,16"
           HorizontalAlignment="Center" VerticalAlignment="Top"
-          AllowDrop="True" DragEnter="OnDrag" DragOver="OnDrag" DragLeave="OnDragLeave" Drop="OnDrop">
+          ContextMenuOpening="OnMenuOpening" AllowDrop="True" DragEnter="OnDrag" DragOver="OnDrag" DragLeave="OnDragLeave" Drop="OnDrop">
     <Border.ContextMenu>
-      <ContextMenu Opened="OnMenuOpened">
+      <ContextMenu>
         <MenuItem Header="Quitter" Click="OnQuit" />
       </ContextMenu>
     </Border.ContextMenu>
@@ -358,7 +358,7 @@
                           Opacity="{Binding Opacity}" ToolTip="{Binding Tip}" AutomationProperties.Name="{Binding Name}"
                           Click="OnPinClick" PreviewMouseLeftButtonDown="OnPinDown" PreviewMouseMove="OnPinMove">
                     <Button.ContextMenu>
-                      <ContextMenu Opened="OnMenuOpened">
+                      <ContextMenu>
                         <MenuItem Header="Retirer du notch" Click="OnUnpin" />
                       </ContextMenu>
                     </Button.ContextMenu>
