@@ -58,63 +58,31 @@
       </Setter>
     </Style>
 
-    <!-- Play/pause that shows over the cover -->
-    <Style x:Key="CoverButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
-      <Setter Property="Width" Value="74" />
-      <Setter Property="Height" Value="74" />
-      <Setter Property="FontSize" Value="28" />
-      <Setter Property="Opacity" Value="0" />
+    <!-- Equalizer that turns into play/pause (glyph in Tag) under the mouse -->
+    <Style x:Key="EqualizerButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
+      <Setter Property="Width" Value="44" />
+      <Setter Property="Height" Value="30" />
+      <Setter Property="FontSize" Value="15" />
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border Background="#8C000000" CornerRadius="16">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-            </Border>
+            <Grid Background="Transparent">
+              <ContentPresenter x:Name="Bars" Margin="10,0,14,0" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              <TextBlock x:Name="Glyph" Text="{TemplateBinding Tag}" Opacity="0" Margin="10,0,14,0" HorizontalAlignment="Center" VerticalAlignment="Center" />
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Trigger.EnterActions>
+                  <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Bars" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.15" /><DoubleAnimation Storyboard.TargetName="Glyph" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.15" /></Storyboard></BeginStoryboard>
+                </Trigger.EnterActions>
+                <Trigger.ExitActions>
+                  <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Bars" Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.15" /><DoubleAnimation Storyboard.TargetName="Glyph" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.15" /></Storyboard></BeginStoryboard>
+                </Trigger.ExitActions>
+              </Trigger>
+            </ControlTemplate.Triggers>
           </ControlTemplate>
         </Setter.Value>
       </Setter>
-      <Style.Triggers>
-        <Trigger Property="IsMouseOver" Value="True">
-          <Trigger.EnterActions>
-            <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.18" /></Storyboard></BeginStoryboard>
-          </Trigger.EnterActions>
-          <Trigger.ExitActions>
-            <BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.18" /></Storyboard></BeginStoryboard>
-          </Trigger.ExitActions>
-        </Trigger>
-      </Style.Triggers>
-    </Style>
-
-    <!-- Play/pause that slides out of the music tab -->
-    <Style x:Key="TabPlayButton" TargetType="Button" BasedOn="{StaticResource IconButton}">
-      <Setter Property="Width" Value="0" />
-      <Setter Property="Height" Value="30" />
-      <Setter Property="FontSize" Value="17" />
-      <Setter Property="Opacity" Value="0" />
-      <Style.Triggers>
-        <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=StackPanel}}" Value="True">
-          <DataTrigger.EnterActions>
-            <BeginStoryboard>
-              <Storyboard>
-                <DoubleAnimation Storyboard.TargetProperty="Width" To="36" Duration="0:0:0.22">
-                  <DoubleAnimation.EasingFunction><CubicEase /></DoubleAnimation.EasingFunction>
-                </DoubleAnimation>
-                <DoubleAnimation Storyboard.TargetProperty="Opacity" To="1" Duration="0:0:0.22" />
-              </Storyboard>
-            </BeginStoryboard>
-          </DataTrigger.EnterActions>
-          <DataTrigger.ExitActions>
-            <BeginStoryboard>
-              <Storyboard>
-                <DoubleAnimation Storyboard.TargetProperty="Width" To="0" Duration="0:0:0.22">
-                  <DoubleAnimation.EasingFunction><CubicEase /></DoubleAnimation.EasingFunction>
-                </DoubleAnimation>
-                <DoubleAnimation Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.12" />
-              </Storyboard>
-            </BeginStoryboard>
-          </DataTrigger.ExitActions>
-        </DataTrigger>
-      </Style.Triggers>
     </Style>
 
     <!-- Large rounded button, for the call -->
@@ -171,7 +139,6 @@
 
     <!-- Tab whose Content is a glyph -->
     <Style x:Key="TabButton" TargetType="RadioButton">
-      <Setter Property="GroupName" Value="Tabs" />
       <Setter Property="Focusable" Value="False" />
       <Setter Property="Cursor" Value="Hand" />
       <Setter Property="Foreground" Value="{StaticResource Muted}" />
@@ -225,7 +192,7 @@
   </Window.Resources>
 
   <Border x:Name="Shell" Width="160" Height="8" Background="Black" CornerRadius="0,0,16,16"
-          HorizontalAlignment="Center" VerticalAlignment="Top" UseLayoutRounding="False" SizeChanged="OnShellSize"
+          HorizontalAlignment="Center" VerticalAlignment="Top" UseLayoutRounding="False" SizeChanged="OnShellSize" MouseLeftButtonUp="OnShellClick"
           ContextMenuOpening="OnMenuOpening" AllowDrop="True" DragEnter="OnDrag" DragOver="OnDrag" DragLeave="OnDragLeave" Drop="OnDrop">
     <Border.ContextMenu>
       <ContextMenu>
@@ -243,16 +210,18 @@
         </Border.Background>
       </Border>
       <Grid x:Name="RestView" Height="30" HorizontalAlignment="Center" VerticalAlignment="Top" IsHitTestVisible="False" Opacity="0" Visibility="Collapsed">
-        <DockPanel x:Name="RestSong" Margin="10,0,14,0" MinWidth="156">
+        <DockPanel x:Name="RestSong" Margin="10,0,0,0" MinWidth="170">
           <Border x:Name="RestCover" Width="20" Height="20" CornerRadius="6" VerticalAlignment="Center" />
-          <StackPanel x:Name="Equalizer" DockPanel.Dock="Right" Orientation="Horizontal" Height="14" VerticalAlignment="Center">
-            <Border Style="{StaticResource EqualizerBar}" />
-            <Border Style="{StaticResource EqualizerBar}" />
-            <Border Style="{StaticResource EqualizerBar}" />
-            <Border Style="{StaticResource EqualizerBar}" />
-            <Border Style="{StaticResource EqualizerBar}" />
-          </StackPanel>
-          <TextBlock x:Name="RestTitle" FontSize="13" FontWeight="SemiBold" MaxWidth="300" Margin="10,0"
+          <Button x:Name="RestPlay" DockPanel.Dock="Right" Style="{StaticResource EqualizerButton}" Click="OnPlay">
+            <StackPanel x:Name="Equalizer" Orientation="Horizontal" Height="14">
+              <Border Style="{StaticResource EqualizerBar}" />
+              <Border Style="{StaticResource EqualizerBar}" />
+              <Border Style="{StaticResource EqualizerBar}" />
+              <Border Style="{StaticResource EqualizerBar}" />
+              <Border Style="{StaticResource EqualizerBar}" />
+            </StackPanel>
+          </Button>
+          <TextBlock x:Name="RestTitle" FontSize="13" FontWeight="SemiBold" MaxWidth="300" Margin="10,0,0,0"
                      HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
         </DockPanel>
         <DockPanel x:Name="RestCall" Margin="12,0,14,0" Width="154">
@@ -298,11 +267,8 @@
         <StackPanel Orientation="Horizontal" Margin="18,10,18,10">
           <RadioButton x:Name="CallTab" Style="{StaticResource TabButton}" Content="&#xE717;" Checked="OnTabChecked"
                        ToolTip="Appel Discord" AutomationProperties.Name="Appel Discord" />
-          <StackPanel Orientation="Horizontal" Background="Transparent">
-            <RadioButton x:Name="HomeTab" Style="{StaticResource TabButton}" Content="&#xEC4F;" IsChecked="True" Checked="OnTabChecked"
-                         ToolTip="Musique" AutomationProperties.Name="Musique" />
-            <Button x:Name="TabPlay" Style="{StaticResource TabPlayButton}" Click="OnPlay" />
-          </StackPanel>
+          <RadioButton x:Name="HomeTab" Style="{StaticResource TabButton}" Content="&#xEC4F;" IsChecked="True" Checked="OnTabChecked"
+                       ToolTip="Musique" AutomationProperties.Name="Musique" />
           <RadioButton x:Name="ClipboardTab" Style="{StaticResource TabButton}" Content="&#xE77F;" Checked="OnTabChecked"
                        ToolTip="Captures et presse-papiers" AutomationProperties.Name="Captures et presse-papiers" />
           <RadioButton x:Name="FilesTab" Style="{StaticResource TabButton}" Content="&#xE8B7;" Checked="OnTabChecked"
@@ -325,7 +291,6 @@
               <Grid>
                 <TextBlock Style="{StaticResource Glyph}" Text="&#xEC4F;" FontSize="28" Foreground="{StaticResource Muted}" />
                 <Border x:Name="Cover" CornerRadius="16" />
-                <Button x:Name="CoverPlay" Style="{StaticResource CoverButton}" Click="OnPlay" />
               </Grid>
             </Border>
             <StackPanel Grid.Column="1" Margin="18,0,12,0" VerticalAlignment="Center">

@@ -4,13 +4,13 @@ Un notch en haut de l'écran Windows : musique, fichiers épinglés, captures, p
 
 ## Lancer
 
-`publish\WinNotch.exe`. Survole la pilule noire en haut de l'écran pour l'ouvrir. Clic droit, « Quitter » pour l'arrêter.
+`publish\WinNotch.exe`. Clique sur la pilule noire en haut de l'écran pour l'ouvrir, éloigne la souris pour la refermer. Clic droit, « Quitter » pour l'arrêter.
 
 Au démarrage de Windows : `Win+R`, `shell:startup`, puis glisse-y un raccourci vers `WinNotch.exe`.
 
 ## Musique
 
-Le notch suit le dernier lecteur lancé. Fais glisser la barre pour avancer ou reculer. Survole l'icône ♪ ou la pochette pour le bouton pause.
+Le notch suit le dernier lecteur lancé. Fais glisser la barre pour avancer ou reculer. Sans ouvrir le notch, survole les barres animées : elles deviennent un bouton pause.
 
 Apple Music refuse les déplacements demandés par Windows : le notch bouge donc le curseur de sa fenêtre, qui doit rester ouverte (réduite, ça marche).
 

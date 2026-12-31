@@ -47,6 +47,7 @@ public partial class NotchWindow : Window
     DiscordNotification? _toast, _waitingToast;
 
     readonly DispatcherTimer _frame = new() { Interval = TimeSpan.FromMilliseconds(100) }; // clocks and lyrics
+    readonly DispatcherTimer _dance = new() { Interval = TimeSpan.FromMilliseconds(66) }; // a WPF animation costs three times more
     readonly Dictionary<string, Brush> _avatars = new();
     readonly HttpClient _http;
     readonly string _lyricsFlag; // this file exists when lyrics are on
@@ -57,16 +58,17 @@ public partial class NotchWindow : Window
     bool _wasInCall;
     TimeSpan? _seeking; // where the bar is being dragged
     Size _size;
-    bool _dancing;
     static readonly TimeSpan LyricsLead = TimeSpan.FromSeconds(0.35); // the time to slide in, and to start reading
     Brush? _songGlow;
     static readonly Brush CallGlow = Glow(Color.FromRgb(0x4E, 0x52, 0xB8));
 
-    static readonly IEasingFunction Smooth = new QuinticEase(), Spring = new BackEase { Amplitude = 0.25 }; // both ease out
+    static readonly IEasingFunction Smooth = new QuinticEase(), Spring = new BackEase { Amplitude = 0.25 }, // both ease out
+        Calm = new CubicEase { EasingMode = EasingMode.EaseInOut };
 
     enum Mode { Rest, Open, Toast }
 
-    bool Active => _song.IsPlaying || _discord.State.InCall;
+    // Under the mouse, a paused song stays there to be resumed.
+    bool Active => _song.IsPlaying || _discord.State.InCall || _song.CanToggle && Shell.IsMouseOver;
 
     public NotchWindow(MediaService media, PinnedFiles pins, DiscordClient discord, HttpClient http, string lyricsFlag)
     {
@@ -75,6 +77,7 @@ public partial class NotchWindow : Window
         _lyricsFlag = lyricsFlag;
         LyricsButton.IsChecked = File.Exists(lyricsFlag);
         _frame.Tick += (_, _) => ShowTime();
+        _dance.Tick += (_, _) => Dance();
         _discord = discord;
         _discord.Changed += () => Dispatcher.InvokeAsync(ShowCall);
         _discord.NotificationReceived += n => Dispatcher.InvokeAsync(() => ShowNotification(n));
@@ -84,7 +87,7 @@ public partial class NotchWindow : Window
         ShowSong(_song);
         _pins = pins;
         _pins.Items.CollectionChanged += (_, _) => ShowPins();
-        Shell.MouseEnter += (_, _) => { _close.Stop(); if (_mode != Mode.Toast) ShowOpen(); };
+        Shell.MouseEnter += (_, _) => { _close.Stop(); if (_mode == Mode.Rest) ShowRest(); };
         Shell.MouseLeave += (_, _) => CloseAfter(TimeSpan.FromMilliseconds(300));
         _close.Tick += (_, _) => TryClose();
         _tick.Tick += (_, _) => FollowScreen();
@@ -139,9 +142,11 @@ public partial class NotchWindow : Window
         PreviousButton.IsEnabled = song.CanPrevious;
         PlayButton.IsEnabled = song.CanToggle;
         NextButton.IsEnabled = song.CanNext;
-        foreach (var button in new[] { PlayButton, CoverPlay, TabPlay })
-            SetButton(button, song.IsPlaying ? "\uF8AE" : "\uF5B0", song.IsPlaying ? "Pause" : "Lecture");
-        CoverPlay.Visibility = TabPlay.Visibility = Show(song.CanToggle);
+        var (glyph, label) = song.IsPlaying ? ("\uF8AE", "Pause") : ("\uF5B0", "Lecture");
+        SetButton(PlayButton, glyph, label);
+        RestPlay.Tag = glyph;
+        AutomationProperties.SetName(RestPlay, label);
+        RestPlay.IsEnabled = song.CanToggle;
         LoadLyrics();
         ShowTime();
         if (_mode == Mode.Rest) ShowRest(); else FitTab();
@@ -194,19 +199,10 @@ public partial class NotchWindow : Window
     }
 
     // shortcut: the bars move by themselves, reading the real sound level would need an audio capture.
-    void Dance(bool on)
+    void Dance()
     {
-        if (on == _dancing) return;
-        _dancing = on;
         for (var i = 0; i < Equalizer.Children.Count; i++)
-        {
-            var bar = new DoubleAnimation(4, 14, TimeSpan.FromMilliseconds(330 + i * 137 % 260))
-            {
-                AutoReverse = true, RepeatBehavior = RepeatBehavior.Forever, EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
-            };
-            Timeline.SetDesiredFrameRate(bar, 30); // plenty for bars this small, and it runs all day
-            ((Border)Equalizer.Children[i]).BeginAnimation(HeightProperty, on ? bar : null);
-        }
+            ((Border)Equalizer.Children[i]).Height = 4 + 5 * (1 + Math.Sin(DateTime.Now.TimeOfDay.TotalSeconds * (5 + i * 1.7) + i * 2));
     }
 
     void FitRest()
@@ -289,6 +285,11 @@ public partial class NotchWindow : Window
         AutomationProperties.SetName(button, label);
     }
 
+    void OnShellClick(object sender, MouseButtonEventArgs e)
+    {
+        if (_mode == Mode.Rest) ShowOpen();
+    }
+
     void ShowOpen()
     {
         SetMode(Mode.Open);
@@ -324,23 +325,26 @@ public partial class NotchWindow : Window
     void SetMode(Mode mode)
     {
         _mode = mode;
+        Shell.Cursor = mode == Mode.Rest ? Cursors.Hand : null;
         ShowTint();
         RestCall.Visibility = Show(_discord.State.InCall);
         RestSong.Visibility = Show(!_discord.State.InCall);
         if (mode == Mode.Open || mode == Mode.Rest && _discord.State.InCall) _frame.Start(); else _frame.Stop();
-        Dance(mode == Mode.Rest && _song.IsPlaying && !_discord.State.InCall);
+        _dance.IsEnabled = mode == Mode.Rest && _song.IsPlaying && !_discord.State.InCall;
         Fade(RestView, mode == Mode.Rest && Active);
         Fade(OpenView, mode == Mode.Open);
         Fade(ToastView, mode == Mode.Toast);
     }
 
     /// <summary>IsHitTestVisible tells which way the element is going: one that fades out must not take clicks.</summary>
-    static void Fade(UIElement element, bool show)
+    void Fade(UIElement element, bool show)
     {
         if (element.IsHitTestVisible == show) return;
         element.IsHitTestVisible = show;
         if (show) element.Visibility = Visibility.Visible;
-        var fade = new DoubleAnimation(show ? 1 : 0, TimeSpan.FromMilliseconds(show ? 240 : 120));
+        var closing = _mode == Mode.Rest; // slowly, and the panel leaves before the pill comes back
+        var fade = new DoubleAnimation(show ? 1 : 0, TimeSpan.FromMilliseconds(closing ? 300 : show ? 240 : 120));
+        if (show && closing) fade.BeginTime = TimeSpan.FromMilliseconds(300);
         fade.Completed += (_, _) => { if (!element.IsHitTestVisible) element.Visibility = Visibility.Collapsed; };
         element.BeginAnimation(OpacityProperty, fade);
     }
@@ -437,6 +441,7 @@ public partial class NotchWindow : Window
 
     async void OnToastClick(object sender, MouseButtonEventArgs e)
     {
+        e.Handled = true; // or the notch would take it as a click to open
         if (_toast is not { } toast) return;
         ShowRest();
         var link = await _discord.OpenChannelAsync(toast.ChannelId);
@@ -469,8 +474,8 @@ public partial class NotchWindow : Window
     {
         if (size == _size) return;
         _size = size;
-        IEasingFunction ease = _mode == Mode.Rest ? Smooth : Spring;
-        var duration = TimeSpan.FromMilliseconds(_mode == Mode.Rest ? 320 : 400);
+        var ease = _mode == Mode.Rest ? Calm : Spring;
+        var duration = TimeSpan.FromMilliseconds(_mode == Mode.Rest ? 600 : 400);
         Shell.BeginAnimation(WidthProperty, new DoubleAnimation(size.Width, duration) { EasingFunction = ease });
         Shell.BeginAnimation(HeightProperty, new DoubleAnimation(size.Height, duration) { EasingFunction = ease });
     }
