@@ -31,7 +31,7 @@ record PinView(string Target, string Name, BitmapSource? Icon)
 
 public partial class NotchWindow : Window
 {
-    static readonly Size IdleSize = new(160, 8), ToastSize = new(420, 72);
+    static readonly Size IdleSize = new(160, 8), ToastSize = new(420, 72), EventSize = new(340, 64);
 
     readonly DispatcherTimer _close = new();
     readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromSeconds(1) };
@@ -60,6 +60,9 @@ public partial class NotchWindow : Window
     TimeSpan? _seeking; // where the bar is being dragged
     Size _size;
     readonly Radios _radios = new();
+    readonly BluetoothDevices _bluetooth = new();
+    Battery? _battery = Battery.Read();
+    bool _asleep; // reduced to a thin line until the user wants it back
     bool _reading; // the sliders are showing a value, not changing it
     int? _brightness; // still to be sent to the screen
     bool _sendingBrightness;
@@ -70,10 +73,10 @@ public partial class NotchWindow : Window
     static readonly IEasingFunction Smooth = new QuinticEase(), Spring = new BackEase { Amplitude = 0.25 }, // both ease out
         Calm = new CubicEase { EasingMode = EasingMode.EaseInOut };
 
-    enum Mode { Rest, Open, Toast }
+    enum Mode { Rest, Open, Toast, Event }
 
     // Under the mouse, a paused song stays there to be resumed.
-    bool Active => _song.IsPlaying || _discord.State.InCall || _song.CanToggle && Shell.IsMouseOver;
+    bool Active => !_asleep && (_song.IsPlaying || _discord.State.InCall || _song.CanToggle && Shell.IsMouseOver);
 
     public NotchWindow(MediaService media, PinnedFiles pins, DiscordClient discord, HttpClient http, string lyricsFlag)
     {
@@ -95,7 +98,10 @@ public partial class NotchWindow : Window
         Shell.MouseEnter += (_, _) => { _close.Stop(); if (_mode == Mode.Rest) ShowRest(); };
         Shell.MouseLeave += (_, _) => CloseAfter(TimeSpan.FromMilliseconds(300));
         _close.Tick += (_, _) => TryClose();
-        _tick.Tick += (_, _) => { FollowScreen(); ShowControls(); };
+        _tick.Tick += (_, _) => { FollowScreen(); ShowControls(); ShowBattery(Battery.Read()); };
+        ShowBattery(_battery);
+        _bluetooth.Connected += d => Dispatcher.InvokeAsync(() => ShowEvent(d.Glyph, d.Name, "Connecté", d.Battery, Color.FromRgb(0x2F, 0x6B, 0xE0)));
+        _bluetooth.Start();
         var hwnd = new WindowInteropHelper(this).EnsureHandle();
         Native.MakeNonActivating(hwnd);
         _clipboard = new ClipboardWatcher(hwnd, _copies);
@@ -293,12 +299,64 @@ public partial class NotchWindow : Window
 
     void OnShellClick(object sender, MouseButtonEventArgs e)
     {
-        if (_mode == Mode.Rest) ShowOpen();
+        if (_mode is not (Mode.Rest or Mode.Event)) return;
+        _asleep = false;
+        ShowOpen();
+    }
+
+    /// <summary>Up puts the notch to sleep, down wakes it up.</summary>
+    void OnShellWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (_asleep == e.Delta > 0) return;
+        _asleep = !_asleep;
+        ShowRest();
+    }
+
+    void ShowBattery(Battery? battery)
+    {
+        BatteryNow.Visibility = Show(battery != null);
+        if (battery != null)
+        {
+            BatteryGlyph.Text = battery.Glyph;
+            BatteryText.Text = $"{battery.Percent} %";
+            if (_battery != null && battery.Plugged != _battery.Plugged)
+                ShowEvent(battery.Plugged ? "\uE945" : battery.Glyph, battery.Plugged ? "En charge" : "Sur batterie",
+                    battery.Plugged ? "Chargeur branché" : "Chargeur débranché", battery.Percent,
+                    battery.Plugged ? Color.FromRgb(0x2F, 0x9F, 0x62) : Color.FromRgb(0x8A, 0x6A, 0x2B));
+        }
+        _battery = battery;
+    }
+
+    /// <summary>Shows for 4 s that something was plugged in or connected, unless the notch is already busy.</summary>
+    void ShowEvent(string glyph, string title, string detail, int? percent, Color color)
+    {
+        if (_mode is Mode.Open or Mode.Toast) return;
+        EventGlyph.Text = glyph;
+        EventTitle.Text = title;
+        EventDetail.Text = detail;
+        EventTint.Background = Glow(color);
+        EventBattery.Visibility = Show(percent != null);
+        SetMode(Mode.Event);
+        Resize(EventSize);
+
+        // The logo pops, then the battery fills up to its level.
+        var pop = new DoubleAnimation(0.3, 1, TimeSpan.FromMilliseconds(550)) { EasingFunction = new BackEase { Amplitude = 0.9 } };
+        EventPop.BeginAnimation(ScaleTransform.ScaleXProperty, pop);
+        EventPop.BeginAnimation(ScaleTransform.ScaleYProperty, pop);
+        if (percent is { } level)
+        {
+            EventPercent.Text = $"{level} %";
+            EventLevel.Background = level <= 20 ? (Brush)FindResource("Danger") : new SolidColorBrush(Color.FromRgb(0x57, 0xF2, 0x87));
+            EventLevel.BeginAnimation(WidthProperty, new DoubleAnimation(0, 33 * level / 100.0, TimeSpan.FromMilliseconds(1100))
+                { BeginTime = TimeSpan.FromMilliseconds(250), EasingFunction = Calm });
+        }
+        CloseAfter(TimeSpan.FromSeconds(4));
     }
 
     void ShowOpen()
     {
         SetMode(Mode.Open);
+        ShowControls();
         FitTab();
     }
 
@@ -318,7 +376,7 @@ public partial class NotchWindow : Window
     {
         if (_mode != Mode.Open) return;
         Resize(new(560, ControlsTab.IsChecked == true
-            ? 64 + 44 * new UIElement[] { VolumeRow, ScreenRow }.Count(r => r.Visibility == Visibility.Visible) + (RadioButtons.Visibility == Visibility.Visible ? 56 : 0)
+            ? 64 + 44 * new UIElement[] { VolumeRow, ScreenRow, Devices }.Count(r => r.Visibility == Visibility.Visible) + (RadioButtons.Visibility == Visibility.Visible ? 56 : 0)
             : HomeTab.IsChecked != true ? 214
             : 146 + (Progress.Visibility == Visibility.Visible ? 30 : 0) + (LyricsPanel.Visibility == Visibility.Visible ? 62 : 0)));
     }
@@ -342,6 +400,7 @@ public partial class NotchWindow : Window
         Fade(RestView, mode == Mode.Rest && Active);
         Fade(OpenView, mode == Mode.Open);
         Fade(ToastView, mode == Mode.Toast);
+        Fade(EventView, mode == Mode.Event);
     }
 
     /// <summary>IsHitTestVisible tells which way the element is going: one that fades out must not take clicks.</summary>
@@ -361,7 +420,7 @@ public partial class NotchWindow : Window
     void OnShellSize(object sender, SizeChangedEventArgs e)
     {
         var radius = Math.Clamp(16 + (e.NewSize.Height - 30) * 0.1, 16, 28);
-        Shell.CornerRadius = Tint.CornerRadius = CallTint.CornerRadius = ToastTint.CornerRadius = new(0, 0, radius, radius);
+        Shell.CornerRadius = Tint.CornerRadius = CallTint.CornerRadius = ToastTint.CornerRadius = EventTint.CornerRadius = new(0, 0, radius, radius);
     }
 
     void ShowCall()
@@ -529,6 +588,10 @@ public partial class NotchWindow : Window
         ShowRadio(BluetoothButton, _radios.Bluetooth, "Bluetooth");
         ShowRadio(AirplaneButton, _radios.Airplane, "Mode avion");
         RadioButtons.Visibility = Show(_radios.Airplane != null || _radios.Wifi != null || _radios.Bluetooth != null);
+
+        var devices = await _bluetooth.ListAsync();
+        Devices.Visibility = Show(devices.Count > 0);
+        Devices.ItemsSource = devices;
 
         var brightness = await Task.Run(Brightness.Read);
         ScreenRow.Visibility = Show(brightness != null);

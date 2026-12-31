@@ -14,6 +14,18 @@ Le notch suit le dernier lecteur lancé. Fais glisser la barre pour avancer ou r
 
 Apple Music refuse les déplacements demandés par Windows : le notch bouge donc le curseur de sa fenêtre, qui doit rester ouverte (réduite, ça marche).
 
+## Contrôles
+
+Son et luminosité de l'écran, plus Wi-Fi, Bluetooth et mode avion sur les PC qui en ont. Les appareils Bluetooth connectés y sont listés, avec leur batterie quand ils la donnent.
+
+Windows n'offre aucun moyen commun de régler le rétroéclairage du clavier : chaque marque a le sien, il n'est donc pas dans le notch.
+
+Sur un PC portable, la batterie s'affiche en haut du notch ouvert. Brancher le chargeur ou connecter un appareil Bluetooth affiche une petite animation.
+
+## Veille
+
+Molette vers le haut sur le notch : il se réduit à un trait. Molette vers le bas ou clic : il revient.
+
 ## Discord
 
 Ouvre le notch, « Connecter Discord », puis accepte dans Discord. À faire une seule fois.
