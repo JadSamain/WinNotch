@@ -1,0 +1,40 @@
+name: Release
+
+# A tag such as v1.2.0 publishes a release. Started by hand, it only builds a zip to try.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Shipped inside the exe, so it must be a version that still gets security fixes.
+      FRAMEWORK: net10.0-windows10.0.19041.0
+      TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet test tests/WinNotch.Tests -p:TargetFramework=$FRAMEWORK
+      - run: >
+          dotnet publish src/WinNotch -c Release -r win-x64 --self-contained -o WinNotch
+          -p:TargetFramework=$FRAMEWORK -p:Version=${TAG#v} -p:DebugType=none
+          -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true
+      - run: 7z a WinNotch-$TAG.zip WinNotch
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WinNotch
+          path: WinNotch-*.zip
+      - if: github.ref_type == 'tag'
+        run: gh release create "$TAG" WinNotch-$TAG.zip --generate-notes --verify-tag
+        env:
+          GH_TOKEN: ${{ github.token }}

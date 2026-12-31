@@ -2,9 +2,13 @@
 
 Un notch en haut de l'écran Windows : musique, fichiers épinglés, captures, presse-papiers, appels et notifications Discord.
 
-## Lancer
+## Installer
 
-`publish\WinNotch.exe`. Clique sur la pilule noire en haut de l'écran pour l'ouvrir, éloigne la souris pour la refermer. Clic droit, « Quitter » pour l'arrêter.
+Télécharge le zip de la [dernière version](https://github.com/JadSamain/WinNotch/releases/latest), décompresse-le et lance `WinNotch.exe`. Rien d'autre à installer. Il faut Windows 10 (2004) ou 11, en 64 bits.
+
+L'appli n'est pas signée, donc Windows affiche un avertissement au premier lancement : « Informations complémentaires », puis « Exécuter quand même ».
+
+Clique sur la pilule noire en haut de l'écran pour l'ouvrir, éloigne la souris pour la refermer. Clic droit, « Quitter » pour l'arrêter.
 
 Au démarrage de Windows : `Win+R`, `shell:startup`, puis glisse-y un raccourci vers `WinNotch.exe`.
 
@@ -50,6 +54,13 @@ dotnet publish src/WinNotch -c Release -r win-x64 --self-contained false -o publ
 ```
 
 Quitte le notch avant de publier : Windows verrouille l'exe en cours d'exécution.
+
+Pour sortir une version, GitHub la fabrique et la publie à partir d'une étiquette :
+
+```powershell
+git tag v1.0.0
+git push origin v1.0.0
+```
 
 ## Polices
 
