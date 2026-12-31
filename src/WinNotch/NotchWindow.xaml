@@ -128,6 +128,8 @@
           <RadioButton x:Name="FilesTab" Style="{StaticResource TabButton}" Content="Fichiers" Checked="OnTabChecked" />
           <RadioButton x:Name="ClipboardTab" Style="{StaticResource TabButton}" Content="Presse-papiers" Checked="OnTabChecked" />
         </StackPanel>
+        <Button x:Name="ClearButton" Style="{StaticResource TileButton}" Content="Tout effacer" FontSize="12" Padding="12,5"
+                HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,2,22,0" Visibility="Collapsed" Click="OnClear" />
         <Grid x:Name="HomePanel" Grid.Row="1" Margin="22,8,22,20">
           <Grid.ColumnDefinitions>
             <ColumnDefinition />
@@ -185,7 +187,37 @@
             </ItemsControl>
           </ScrollViewer>
         </Grid>
-        <Grid x:Name="ClipboardPanel" Grid.Row="1" Margin="22,4,22,16" Visibility="Collapsed" />
+        <Grid x:Name="ClipboardPanel" Grid.Row="1" Margin="18,4,18,16" Visibility="Collapsed">
+          <TextBlock x:Name="NoCopies" Text="Tes captures et tes textes copiés apparaîtront ici." Foreground="{StaticResource Muted}"
+                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+          <ScrollViewer x:Name="CopiesScroll" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled"
+                        Focusable="False" PreviewMouseWheel="OnCopiesWheel">
+            <ItemsControl x:Name="Copies">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Button x:Name="Tile" Style="{StaticResource TileButton}" Width="176" Height="124" Margin="4" Padding="12"
+                          HorizontalContentAlignment="Left" VerticalContentAlignment="Top"
+                          ToolTip="Copier" AutomationProperties.Name="{Binding Preview, TargetNullValue=Image, StringFormat='Copier : {0}'}" Click="OnCopy">
+                    <Grid>
+                      <TextBlock Text="{Binding Preview}" FontSize="12" LineHeight="17" MaxHeight="102" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" />
+                      <Image Source="{Binding Image}" Stretch="Uniform" MaxHeight="112" RenderOptions.BitmapScalingMode="HighQuality" />
+                    </Grid>
+                  </Button>
+                  <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding Text}" Value="{x:Null}">
+                      <Setter TargetName="Tile" Property="Padding" Value="6" />
+                      <Setter TargetName="Tile" Property="HorizontalContentAlignment" Value="Center" />
+                      <Setter TargetName="Tile" Property="VerticalContentAlignment" Value="Center" />
+                    </DataTrigger>
+                  </DataTemplate.Triggers>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Grid>
       </Grid>
     </Grid>
   </Border>

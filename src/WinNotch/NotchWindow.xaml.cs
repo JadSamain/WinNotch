@@ -29,6 +29,8 @@ public partial class NotchWindow : Window
 
     readonly MediaService _media;
     readonly PinnedFiles _pins;
+    readonly ClipboardHistory _copies = new();
+    readonly ClipboardWatcher _clipboard;
     int _pinsTurn;
     Point _dragStart;
     MediaState _song = MediaState.Empty;
@@ -48,7 +50,16 @@ public partial class NotchWindow : Window
         Shell.MouseLeave += (_, _) => CloseAfter(TimeSpan.FromMilliseconds(300));
         _close.Tick += (_, _) => TryClose();
         _tick.Tick += (_, _) => FollowScreen();
-        SourceInitialized += (_, _) => Native.MakeNonActivating(new WindowInteropHelper(this).Handle);
+        var hwnd = new WindowInteropHelper(this).EnsureHandle();
+        Native.MakeNonActivating(hwnd);
+        _clipboard = new ClipboardWatcher(hwnd, _copies);
+        _clipboard.ScreenshotTaken += _ =>
+        {
+            CopiesScroll.ScrollToLeftEnd();
+            Peek(NotchTab.Clipboard, TimeSpan.FromSeconds(4));
+        };
+        Copies.ItemsSource = _copies.Items;
+        _copies.Items.CollectionChanged += (_, _) => ShowCopies();
         FollowScreen();
         _tick.Start();
     }
@@ -144,6 +155,24 @@ public partial class NotchWindow : Window
         FilesPanel.Visibility = Show(FilesTab.IsChecked == true);
         if (FilesTab.IsChecked == true) ShowPins(); // files may have moved since last time
         ClipboardPanel.Visibility = Show(ClipboardTab.IsChecked == true);
+        ShowCopies();
+    }
+
+    void ShowCopies()
+    {
+        NoCopies.Visibility = Show(_copies.Items.Count == 0);
+        ClearButton.Visibility = Show(ClipboardTab.IsChecked == true && _copies.Items.Count > 0);
+    }
+
+    void OnCopy(object sender, RoutedEventArgs e) =>
+        _clipboard.Copy((ClipboardEntry)((FrameworkElement)sender).DataContext);
+
+    void OnClear(object sender, RoutedEventArgs e) => _copies.Clear();
+
+    void OnCopiesWheel(object sender, MouseWheelEventArgs e)
+    {
+        CopiesScroll.ScrollToHorizontalOffset(CopiesScroll.HorizontalOffset - e.Delta);
+        e.Handled = true;
     }
 
     static Visibility Show(bool visible) => visible ? Visibility.Visible : Visibility.Collapsed;

@@ -20,6 +20,9 @@ static class Native
     [DllImport("shell32.dll")]
     static extern int SHQueryUserNotificationState(out int state);
 
+    [DllImport("user32.dll")]
+    public static extern bool AddClipboardFormatListener(IntPtr hwnd);
+
     public static void MakeNonActivating(IntPtr hwnd) =>
         SetWindowLongPtr(hwnd, GWL_EXSTYLE,
             (IntPtr)((long)GetWindowLongPtr(hwnd, GWL_EXSTYLE) | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE));
