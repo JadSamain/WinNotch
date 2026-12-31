@@ -53,17 +53,4 @@ public sealed class DiscordAuthTests : IDisposable
         File.WriteAllText(_file, "garbage");
         Assert.Null(await Auth.GetStoredTokenAsync());
     }
-
-    sealed class FakeHttp : HttpMessageHandler
-    {
-        public HttpStatusCode Status = HttpStatusCode.OK;
-        public string Body = "{}";
-        public string? LastBody;
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
-        {
-            LastBody = await request.Content!.ReadAsStringAsync(ct);
-            return new(Status) { Content = new StringContent(Body) };
-        }
-    }
 }
